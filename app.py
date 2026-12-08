@@ -16,7 +16,7 @@ from runtime import RateLimit, lifespan_for, metadata_worker
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
@@ -30,7 +30,8 @@ rate = RateLimit()
 app = FastAPI(lifespan=lifespan_for(os.getenv('LINK_NOTES_METADATA') == '1', lambda: metadata_worker(db, extractive)))
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 preview = ROOT / "frontend/out"
-if (preview / "index.html").is_file():
+has_frontend = (preview / "index.html").is_file()
+if has_frontend:
     app.mount("/preview", StaticFiles(directory=preview, html=True), name="frontend-preview")
 
 
@@ -104,7 +105,19 @@ async def same_origin(request, call_next):
 
 @app.get("/")
 def index():
+    if has_frontend:
+        return RedirectResponse("/preview/", status_code=307)
+    return classic()
+
+
+@app.get("/classic/")
+def classic():
     return FileResponse(ROOT / "static/index.html")
+
+
+@app.get("/api/capabilities")
+def capabilities():
+    return {"pdf": False}
 
 
 class Credentials(BaseModel):

@@ -18,7 +18,7 @@ const active=()=>library.books.filter(b=>!b.archived)
 const bookChoices=()=>[['','Smart Inbox'],...library.books.map(b=>[b.id,b.title])]
 const due=()=>library.items.filter(i=>i.state!=='done'&&(i.state==='unread'||i.favorite)&&i.review_step<3&&i.review_at<=Date.now()/1000)
 const today=()=>new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
-const brand='<div class="brand"><span class="mark" aria-hidden="true">▤</span> Link Notes</div>'
+const brand='<div class="brand"><span class="mark" aria-hidden="true">▤</span> CLEO Notes</div>'
 const theme=()=>document.documentElement.classList.toggle('dark',localStorage.getItem('ln-theme')==='dark')
 theme()
 async function api(path,method='GET',body){
@@ -39,19 +39,7 @@ function bookCard(b){
  return `<button class="book ${b.color}" data-action="book" data-id="${b.id}"><span class="book-cover" aria-hidden="true"><span class="book-icon">${bookIcon(b)}</span></span><strong>${esc(b.title)}${b.pinned?' ★':''}</strong><small>${completed} of ${items.length} completed</small><progress aria-label="Book completion" max="${items.length||1}" value="${completed}"></progress></button>`
 }
 function homeShelf(books){
- if(!books.length)return empty('Start a book for a topic you want to keep exploring.')
- return document.documentElement.dataset.reactShelf==='1'
-  ? '<div id="react-shelf"></div>'
-  : `<div class="books">${books.map(bookCard).join('')}</div>`
-}
-function projectShelf(){
- if(document.documentElement.dataset.reactShelf!=='1')return
- const host=document.querySelector('#react-shelf')
- const books=host?active().slice(0,4).map(b=>{
-  const items=library.items.filter(i=>i.book===b.id)
-  return {id:b.id,title:b.title,color:b.color,icon:bookIcon(b),pinned:!!b.pinned,total:items.length,completed:items.filter(i=>i.state==='done').length}
- }):[]
- document.dispatchEvent(new CustomEvent('link-notes:bookshelf',{detail:host?{host,books}:null}))
+ return books.length ? `<div class="books">${books.map(bookCard).join('')}</div>` : empty('Start a book for a topic you want to keep exploring.')
 }
 function row(i,review=false){
  const symbol={YouTube:'▶',Instagram:'◎',LinkedIn:'in',Web:'↗',Note:'≡',Photo:'▨'}[i.platform]||'↗'
@@ -96,7 +84,6 @@ function body(b){
 function render(){
  const b=get(library.books,book)
  root.innerHTML=`<div class="layout"><aside id="sidebar">${brand}<nav class="nav" aria-label="Workspace">${Object.entries(nav).filter(([id])=>id!=='settings').map(([id,[icon,name]])=>`<button data-action="nav" data-id="${id}" ${view===id?'aria-current="page"':''}><span class="icon" aria-hidden="true">${icon}</span>${name}</button>`).join('')}</nav><div class="nav"><span class="eyebrow">Your books</span>${active().slice(0,7).map(b=>btn(b.title,'book',b.id)).join('')}${btn('+ New book','edit-book')}</div><div class="nav aside-foot">${btn('⚙  Settings','nav','settings')}</div></aside><div><header><button class="mobile" data-action="menu" aria-expanded="false" aria-controls="sidebar" aria-label="Toggle navigation">☰</button><strong class="crumb">${esc(view==='book'?b?.title||'My Books':nav[view][1])}</strong><div class="actions">${btn('⌕ Search','search')}${btn('+ Save','capture','','primary')}${btn(library.user.name.slice(0,2).toUpperCase(),'nav','settings','mint')}</div></header><main id="main" tabindex="-1" class="content">${body(b)}</main></div></div>`
- projectShelf()
 }
 function open(title,html){
  modal.innerHTML=heading(title,btn('Close','close'))
@@ -176,7 +163,7 @@ async function act(el){
   case 'grid':grid=!grid;render();break
   case 'theme':localStorage.setItem('ln-theme',document.documentElement.classList.contains('dark')?'light':'dark');theme();break
   case 'print':window.print();break
-  case 'export':download('link-notes.json',JSON.stringify(library,null,2),'application/json');break
+  case 'export':download('cleo-notes.json',JSON.stringify(library,null,2),'application/json');break
   case 'brief':{
    const brief=await api('books/'+id+'/brief')
    open(b.title+' brief',`<div class="stack"><p>${brief.total} saved · ${brief.unread} unread · ${brief.completed} done</p><p>${brief.themes.length?'Themes from saved text: '+esc(brief.themes.join(', ')):'Save a note or article to identify themes.'}</p><h3>Recent saves</h3><div class="actions">${brief.recent.map(item=>btn(item.title,'item',item.id)).join('')}</div></div>`)
@@ -215,7 +202,7 @@ async function act(el){
   case 'suggest-task':{const task=JSON.parse(id);open('Review suggested task',form('task',label('Task',input('title',task.title,'required maxlength="200"'))+label('Due date',input('due',task.due,'type="date"')),'Create task'));break}
   case 'markdown':{
    const items=library.items.filter(i=>i.book===b.id)
-   download('link-notes-book.md',[`# ${b.title}`,b.description,...items.map(i=>[`## ${i.title}`,i.url,i.summary,i.content].filter(Boolean).join('\n\n'))].join('\n\n'),'text/markdown')
+   download('cleo-notes-book.md',[`# ${b.title}`,b.description,...items.map(i=>[`## ${i.title}`,i.url,i.summary,i.content].filter(Boolean).join('\n\n'))].join('\n\n'),'text/markdown')
    break
   }
   case 'snooze':case 'dismiss':case 'done':await api(`items/${id}/review/${action}`,'POST');await refresh();say('Review updated.');break

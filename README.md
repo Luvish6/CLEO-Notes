@@ -1,6 +1,6 @@
-# Link Notes
+# CLEO Notes
 
-Link Notes is a private personal library for links, notes and screenshots. The local app includes starter books, Smart Inbox, search, a daily review, tasks, source-cited excerpt search and export. The sign-in screen offers a disposable seeded demo.
+CLEO Notes is a private personal library for links, notes and screenshots. The local app includes starter books, Smart Inbox, search, a daily review, tasks, source-cited excerpt search and export. The sign-in screen offers a disposable seeded demo.
 
 ## Start on Windows
 
@@ -16,9 +16,9 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). If script execution is rest
 
 SQLite is created under `data/`. Existing databases upgrade in place. Settings are process environment variables. See `.env.example` for defaults. No cloud or AI credentials are required.
 
-## Next.js preview
+## Next.js workspace
 
-The optional preview shares the local app's login, data and API. Install Node.js 22+, then:
+The Next.js workspace is the primary interface when its static build is present. It uses the same local login, database and API. Install Node.js 22+, then:
 
 ```powershell
 npm --prefix frontend ci
@@ -26,7 +26,7 @@ npm --prefix frontend run build
 .\start.ps1
 ```
 
-Open [http://127.0.0.1:8000/preview/](http://127.0.0.1:8000/preview/). Build before starting or restart the server after your first build. The build-free entry point remains at /.
+Open [CLEO Notes](http://127.0.0.1:8000/). Build before starting or restart the server after building. The build-free workspace is available at [Classic](http://127.0.0.1:8000/classic/) and is the default when no build exists.
 
 ## Sources and AI
 

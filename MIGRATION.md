@@ -2,7 +2,7 @@
 
 ## Frontend
 
-The baseline remains a build-free shell served at /. The optional Next.js Pages Router export at /preview/ adds a typed React entry point, a React homepage bookshelf, Tailwind utilities and a shadcn-compatible loading primitive. Both routes use the same client workflow module, content styles, cookie and API. The static export needs no Node server when served by FastAPI. Keep the Pages Router until the shell can use the strict content policy without inline bootstrap code. Port the book page next, then migrate capture and editable workflows one screen at a time against the shared browser tests.
+The primary Next.js Pages Router export is mounted at /preview/. The root redirects there after a successful local build. The React workspace owns the dashboard, book management, capture and search, source details, Ask Your Book, tasks, review, and settings. The build-free shell remains available at /classic/ and at the root before building. Both frontends share the same cookie and API. FastAPI serves the production static assets with its existing content policy.
 
 ## Database
 

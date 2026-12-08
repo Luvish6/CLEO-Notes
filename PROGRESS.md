@@ -14,3 +14,8 @@ The original eight-page PDF remains intact. Existing auth, books, inbox, capture
 ## Resume here
 
 Use TEST_REPORT.md for the latest executed checks. Port the book page and capture dialogs next while keeping both entry points available. Run live provider tests only when a local Ollama model or appropriately scoped platform credentials are available. Rehearse Supabase RLS and object migration on a disposable instance before cutover. Then prioritize PDF/OCR and study tools ahead of offline storage and browser extension work.
+
+
+## CLEO Notes migration
+
+Baseline bbe9736 was pushed to the empty official repository after staged-file checks. The React migration is on feat/cleo-next-workspace. The root selects the built React workspace and Classic remains available at /classic/. Existing SQLite records and API payloads are preserved. Feature parity and screenshots are tracked in TEST_REPORT.md.

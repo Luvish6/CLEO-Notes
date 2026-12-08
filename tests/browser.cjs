@@ -35,7 +35,7 @@ async function workflow(browser, path, suffix) {
     await page.getByRole('button',{name:'Trail planning'}).waitFor()
     const exported = page.waitForEvent('download')
     await page.getByRole('button',{name:'Export Markdown'}).click()
-    assert.equal((await exported).suggestedFilename(),'link-notes-book.md')
+    assert.equal((await exported).suggestedFilename(),'cleo-notes-book.md')
     await page.getByRole('button',{name:'Ask this book'}).click()
     await page.getByLabel('Question').fill('What should I bring for the trail?')
     await page.getByRole('button',{name:'Find sources'}).click()
@@ -49,7 +49,7 @@ async function workflow(browser, path, suffix) {
     await page.getByRole('button',{name:'Create task'}).click()
     await page.getByRole('dialog').waitFor({state:'hidden'})
     if(suffix==='preview'){
-      await page.goto(base+'/')
+      await page.goto(base+'/classic/')
       await page.getByRole('heading',{name:'Welcome, Alex.'}).waitFor()
       await page.getByRole('button',{name:'Field Notes',exact:true}).first().waitFor()
       await page.goto(base+path)
@@ -68,11 +68,78 @@ async function workflow(browser, path, suffix) {
   }
 }
 
+async function accountWorkflow(browser) {
+  const page = await browser.newPage({viewport:{width:1200,height:900}})
+  page.setDefaultTimeout(8000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const password = 'verified-test-password'
+  const email = 'parity@example.test'
+  try {
+    await page.goto(base+'/')
+    await page.getByRole('button',{name:'Create account',exact:true}).click()
+    await page.getByLabel('Name',{exact:true}).fill('Cleo Tester')
+    await page.getByLabel('Email',{exact:true}).fill(email)
+    await page.getByLabel('Password',{exact:true}).fill(password)
+    await page.getByRole('button',{name:'Create account',exact:true}).click()
+    await page.getByRole('dialog').getByLabel('Title',{exact:true}).fill('Reference Library')
+    await page.getByRole('button',{name:'Create book'}).click()
+    await page.getByRole('heading',{name:'Reference Library',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Home',exact:true}).click()
+    await page.getByRole('heading',{name:'Welcome, Cleo.'}).waitFor()
+    await page.getByLabel('URL to save').fill('https://example.test/checklist')
+    await page.getByRole('button',{name:'Save link'}).click()
+    await page.getByRole('button',{name:'example.test',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Smart Inbox',exact:true}).click()
+    await page.getByRole('button',{name:'example.test',exact:true}).click()
+    await page.getByRole('dialog').getByLabel('Book',{exact:true}).selectOption({label:'Reference Library'})
+    await page.getByLabel('Source text',{exact:true}).fill('Review the checklist. Save each result.')
+    await page.getByRole('button',{name:'Save changes'}).click()
+    await page.getByText('No saved items match these filters.').waitFor()
+    await page.getByRole('button',{name:'Reference Library',exact:true}).click()
+    await page.getByRole('button',{name:'example.test',exact:true}).waitFor()
+    await page.getByRole('button',{name:'+ Add item'}).click()
+    await page.getByRole('button',{name:'Photo',exact:true}).click()
+    await page.getByRole('dialog').getByLabel('Title',{exact:true}).fill('Pixel fixture')
+    await page.getByRole('dialog').getByLabel('Photo',{exact:true}).setInputFiles({
+      name:'pixel.png',mimeType:'image/png',
+      buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII=','base64')
+    })
+    await page.getByRole('button',{name:'Save item'}).click()
+    await page.getByRole('button',{name:'Pixel fixture',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Pixel fixture',exact:true}).click()
+    await page.getByRole('img',{name:'Pixel fixture'}).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({state:'hidden'})
+    await page.getByRole('button',{name:'Account settings'}).click()
+    await page.getByRole('button',{name:'Switch theme'}).click()
+    assert.equal(await page.locator('html').evaluate(element=>element.classList.contains('dark')),true)
+    const exported = page.waitForEvent('download')
+    await page.getByRole('button',{name:'Export library JSON'}).click()
+    assert.equal((await exported).suggestedFilename(),'cleo-notes.json')
+    await page.getByRole('button',{name:'Sign out'}).click()
+    await page.getByLabel('Email',{exact:true}).fill(email)
+    await page.getByLabel('Password',{exact:true}).fill(password)
+    await page.getByRole('button',{name:'Sign in',exact:true}).click()
+    await page.getByRole('heading',{name:'Welcome, Cleo.'}).waitFor()
+    await page.getByRole('button',{name:'Account settings'}).click()
+    await page.getByRole('button',{name:'Delete account'}).click()
+    await page.getByRole('dialog').getByRole('button',{name:'Delete',exact:true}).click()
+    await page.getByRole('heading',{name:'Sign in to your library'}).waitFor()
+    assert.equal((await page.request.get(base+'/api/library')).status(),401)
+    assert.deepEqual(errors,[])
+    console.log('preview: registration, quick capture, photo, item filing, theme, export and account deletion passed.')
+  } finally { await page.close() }
+}
+
 async function main(){
   const browser = await chromium.launch({executablePath:process.env.LINK_NOTES_BROWSER || undefined})
   try{
-    await workflow(browser,'/','local')
-    if(process.env.LINK_NOTES_TEST_PREVIEW==='1')await workflow(browser,'/preview/','preview')
+    await workflow(browser,'/classic/','classic')
+    if(process.env.LINK_NOTES_TEST_PREVIEW==='1'){
+      await workflow(browser,'/','preview')
+      await accountWorkflow(browser)
+    }
   }finally{
     await browser.close()
   }
