@@ -1,0 +1,628 @@
+import base64
+import binascii
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from datetime import date
+from pathlib import Path
+import intelligence as ai
+import source_import
+from runtime import RateLimit, lifespan_for, metadata_worker
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, SecretStr
+
+ROOT = Path(__file__).parent
+DATABASE = Path(os.getenv("LINK_NOTES_DB", ROOT / "data/link-notes.sqlite3"))
+COOKIE = "link_notes_session"
+DAY = 86400
+COLORS = ("rose", "blue", "mint", "sand")
+ITEM_COLUMNS = "id,book,kind,title,url,platform,content,provenance,summary,tags,state,favorite,job,created,review_at,review_step,mime,source_url,thumbnail_mime,metadata_description"
+rate = RateLimit()
+app = FastAPI(lifespan=lifespan_for(os.getenv('LINK_NOTES_METADATA') == '1', lambda: metadata_worker(db, extractive)))
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+preview = ROOT / "frontend/out"
+if (preview / "index.html").is_file():
+    app.mount("/preview", StaticFiles(directory=preview, html=True), name="frontend-preview")
+
+
+@contextmanager
+def db():
+    DATABASE.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(DATABASE, timeout=10)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def initialize():
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        for migration in sorted((ROOT / "migrations").glob("[0-9][0-9][0-9].sql")):
+            number = int(migration.stem)
+            if number <= version:
+                continue
+            statement = ""
+            for line in migration.read_text(encoding="utf-8").splitlines(keepends=True):
+                statement += line
+                if sqlite3.complete_statement(statement):
+                    conn.execute(statement)
+                    statement = ""
+            if statement.strip():
+                raise RuntimeError(f"Incomplete migration {migration.name}")
+            conn.execute(f"PRAGMA user_version = {number}")
+
+
+initialize()
+
+
+@app.middleware("http")
+async def same_origin(request, call_next):
+    path = request.url.path
+    expensive = path in {"/api/login", "/api/register", "/api/demo", "/api/ask", "/api/items", "/api/search"}
+    item_request = path.startswith("/api/items/") and path.endswith(("/insights", "/import-source"))
+    if request.method == "POST" and (expensive or item_request):
+        client = request.client.host if request.client else "unknown"
+        limit = 8 if request.url.path in {"/api/login", "/api/register", "/api/demo"} else 40
+        bucket = path.rsplit("/", 1)[-1] if item_request else path
+        if bucket == "import-source":
+            limit = 6
+        if not rate.allow((client, bucket), limit):
+            return Response('{"detail":"Too many requests. Try again shortly."}', status_code=429, media_type="application/json")
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        if request.headers.get("sec-fetch-site") == "cross-site" or (
+            origin and urlsplit(origin).netloc != request.headers.get("host")
+        ):
+            return Response(status_code=403)
+        if request.headers.get("transfer-encoding"):
+            return Response(status_code=411)
+        length = request.headers.get("content-length", "0")
+        if not length.isdecimal() or int(length) > 7_100_000:
+            return Response(status_code=413)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/")
+def index():
+    return FileResponse(ROOT / "static/index.html")
+
+
+class Credentials(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(min_length=10, max_length=128)
+    name: str = Field(default="", max_length=70)
+
+
+class Book(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=500)
+    color: str = "rose"
+    pinned: bool = False
+    archived: bool = False
+    icon: str | None = None
+
+
+class Capture(BaseModel):
+    kind: str = "link"
+    book: int | None = None
+    url: str = Field(default="", max_length=2048)
+    title: str = Field(default="", max_length=200)
+    content: str = Field(default="", max_length=30000)
+    provenance: str = "note"
+    attachment: str = Field(default="", max_length=7_000_000)
+
+
+class ItemEdit(BaseModel):
+    book: int | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    content: str | None = Field(default=None, max_length=30000)
+    summary: str | None = Field(default=None, max_length=10000)
+    tags: str | None = Field(default=None, max_length=250)
+    provenance: str | None = None
+    state: str | None = None
+    favorite: bool | None = None
+
+
+class AuthorizedSource(BaseModel):
+    token: SecretStr
+    reference: str = Field(default="", max_length=240)
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=1, max_length=800)
+    book: int | None = None
+    inbox_only: bool = False
+
+
+class Task(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    due: date | None = None
+    done: bool = False
+
+
+def password_hash(password, salt):
+    return hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1).hex()
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def issue_session(conn, response, owner):
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    conn.execute("DELETE FROM sessions WHERE expires<=?", (now,))
+    conn.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), owner, now + 14 * DAY))
+    response.set_cookie(COOKIE, token, max_age=14 * DAY, httponly=True, samesite="strict",
+                        secure=os.getenv("LINK_NOTES_SECURE_COOKIE") == "1")
+
+
+def account(conn, request):
+    token = request.cookies.get(COOKIE, "")
+    user = conn.execute(
+        "SELECT u.id,u.email,u.name FROM sessions s JOIN users u ON s.owner=u.id WHERE s.token=? AND s.expires>?",
+        (digest(token), time.time()),
+    ).fetchone()
+    if user is None:
+        raise HTTPException(401, "Sign in to continue.")
+    return dict(user)
+
+
+@app.post("/api/register", status_code=201)
+def register(body: Credentials, response: Response):
+    email = body.email.strip().lower()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(422, "Enter a valid email address.")
+    salt = secrets.token_bytes(16)
+    try:
+        with db() as conn:
+            owner = conn.execute("INSERT INTO users(email,name,password) VALUES(?,?,?)",
+                                 (email, body.name.strip() or email.split("@")[0], salt.hex() + ":" + password_hash(body.password, salt))).lastrowid
+            issue_session(conn, response, owner)
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "An account already uses this email.")
+    return {"id": owner}
+
+
+@app.post("/api/login")
+def login(body: Credentials, response: Response):
+    with db() as conn:
+        row = conn.execute("SELECT id,password FROM users WHERE email=?", (body.email.strip().lower(),)).fetchone()
+        salt, stored = row["password"].split(":") if row else ("00" * 16, "0" * 128)
+        valid = hmac.compare_digest(stored, password_hash(body.password, bytes.fromhex(salt)))
+        if not row or not valid:
+            raise HTTPException(401, "Email or password is incorrect.")
+        issue_session(conn, response, row["id"])
+    return {"id": row["id"]}
+
+
+@app.post("/api/logout", status_code=204)
+def logout(request: Request, response: Response):
+    with db() as conn:
+        conn.execute("DELETE FROM sessions WHERE token=?", (digest(request.cookies.get(COOKIE, "")),))
+    response.delete_cookie(COOKIE)
+
+
+@app.delete("/api/account", status_code=204)
+def delete_account(request: Request, response: Response):
+    with db() as conn:
+        conn.execute("DELETE FROM users WHERE id=?", (account(conn, request)["id"],))
+    response.delete_cookie(COOKIE)
+
+
+def owned(conn, table, owner, identifier):
+    row = conn.execute(f"SELECT id FROM {table} WHERE id=? AND owner=?", (identifier, owner)).fetchone()
+    if not row:
+        raise HTTPException(404, "This item could not be found.")
+
+
+@app.get("/api/library")
+def library(request: Request):
+    with db() as conn:
+        user = account(conn, request)
+        owner = user["id"]
+        books = conn.execute("SELECT * FROM books WHERE owner=? ORDER BY pinned DESC,id DESC", (owner,))
+        items = conn.execute(f"SELECT {ITEM_COLUMNS} FROM items WHERE owner=? ORDER BY created DESC,id DESC", (owner,))
+        tasks = conn.execute("SELECT * FROM tasks WHERE owner=? ORDER BY done,due,id DESC", (owner,))
+        return {"user": user, "books": list(map(dict, books)), "items": list(map(dict, items)), "tasks": list(map(dict, tasks))}
+
+
+def book_values(book):
+    if book.color not in COLORS or not book.title.strip():
+        raise HTTPException(422, "Choose a color and enter a book title.")
+    if book.icon not in {None, "", "pages", "travel", "ideas", "nature", "recipes", "study", "favorites"}:
+        raise HTTPException(422, "Choose a supported book icon.")
+    return book.title.strip(), book.description.strip(), book.color, book.pinned, book.archived, book.icon
+
+
+@app.post("/api/books", status_code=201)
+def create_book(body: Book, request: Request):
+    with db() as conn:
+        return {"id": conn.execute("INSERT INTO books(title,description,color,pinned,archived,icon,owner) VALUES(?,?,?,?,?,COALESCE(?,''),?)",
+                                  (*book_values(body), account(conn, request)["id"])).lastrowid}
+
+
+@app.put("/api/books/{identifier}", status_code=204)
+def edit_book(identifier: int, body: Book, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "books", owner, identifier)
+        conn.execute("UPDATE books SET title=?,description=?,color=?,pinned=?,archived=?,icon=COALESCE(?,icon) WHERE id=? AND owner=?",
+                     (*book_values(body), identifier, owner))
+
+
+@app.delete("/api/books/{identifier}", status_code=204)
+def delete_book(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "books", owner, identifier)
+        conn.execute("UPDATE items SET book=NULL WHERE book=? AND owner=?", (identifier, owner))
+        conn.execute("DELETE FROM books WHERE id=? AND owner=?", (identifier, owner))
+
+
+def normalized_url(value):
+    try:
+        if re.search(r"[\x00-\x20\x7f\\]", value.strip()):
+            raise ValueError()
+        parts = urlsplit(value.strip())
+        host = parts.hostname.encode("idna").decode().lower().rstrip(".")
+        if parts.scheme not in {"http", "https"} or not host or parts.username is not None or parts.password is not None:
+            raise ValueError()
+        port = parts.port
+        authority = f"[{host}]" if ":" in host else host
+        if port and (parts.scheme, port) not in {("http", 80), ("https", 443)}:
+            authority += f":{port}"
+        query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                 if not k.lower().startswith("utm_") and k.lower() not in {"fbclid", "gclid", "igsh", "si"}]
+        path = parts.path or "/"
+        platform = "Web"
+        if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
+            platform = "YouTube"
+            video = path.split("/")[1] if host == "youtu.be" else dict(query).get("v")
+            if path.startswith("/shorts/"):
+                video = path.split("/")[2]
+            if video and re.fullmatch(r"[A-Za-z0-9_-]{11}", video):
+                return f"https://www.youtube.com/watch?v={video}", platform, "YouTube video"
+        for domain, name in (("instagram.com", "Instagram"), ("linkedin.com", "LinkedIn")):
+            if host == domain or host.endswith("." + domain):
+                platform = name
+        return urlunsplit((parts.scheme, authority, path, urlencode(query), "")), platform, host
+    except (AttributeError, UnicodeError, ValueError):
+        raise HTTPException(422, "Enter a valid HTTP or HTTPS URL.")
+
+
+def extractive(content):
+    if not content.strip():
+        return ""
+    return " ".join(re.split(r"(?<=[.!?])\s+", content.strip(), maxsplit=3)[:3])[:650]
+
+
+def photo_data(value):
+    try:
+        data = base64.b64decode(value, validate=True)
+        if not 0 < len(data) <= 5 * 1024 * 1024:
+            raise ValueError()
+        if data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR" and len(data) >= 33:
+            return "image/png", data
+        if data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"):
+            return "image/jpeg", data
+        if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            return "image/webp", data
+    except (ValueError, binascii.Error):
+        pass
+    raise HTTPException(422, "Upload a PNG, JPEG or WebP image up to 5 MB.")
+
+
+@app.post("/api/items", status_code=201)
+def capture(body: Capture, request: Request):
+    url, mime, data = None, None, None
+    title = body.title.strip()
+    content = body.content.strip()
+    if body.kind == "link":
+        url, platform, hostname = normalized_url(body.url)
+        title = title or hostname
+        if body.provenance not in {"note", "caption", "transcript"}:
+            raise HTTPException(422, "Choose caption or transcript.")
+        provenance = (body.provenance if body.provenance != "note" else "caption") if content else "url only"
+    elif body.kind == "note" and content:
+        platform, provenance = "Note", "note"
+        title = title or content.splitlines()[0][:100]
+    elif body.kind == "photo":
+        mime, data = photo_data(body.attachment)
+        platform, provenance = "Photo", "caption" if content else "image only"
+        title = title or "Saved photo"
+    else:
+        raise HTTPException(422, "Enter note text or select a supported capture type.")
+    now = int(time.time())
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        if body.book is not None:
+            owned(conn, "books", owner, body.book)
+        cursor = conn.execute(
+            """INSERT INTO items(owner,book,kind,title,url,platform,content,provenance,summary,tags,created,review_at,mime,attachment,job)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,url) DO NOTHING""",
+            (owner, body.book, body.kind, title, url, platform, content, provenance, extractive(content), ", ".join(ai.suggested_tags(content)), now,
+             now + DAY, mime, data, "queued" if url and os.getenv("LINK_NOTES_METADATA") == "1" and platform in {"Web", "YouTube"} else "ready"),
+        )
+        if cursor.rowcount == 0:
+            return {"id": conn.execute("SELECT id FROM items WHERE owner=? AND url=?", (owner, url)).fetchone()["id"], "duplicate": True}
+        return {"id": cursor.lastrowid, "duplicate": False}
+
+
+@app.patch("/api/items/{identifier}", status_code=204)
+def edit_item(identifier: int, body: ItemEdit, request: Request):
+    changes = body.model_dump(exclude_unset=True)
+    if any(value is None for key, value in changes.items() if key != "book"):
+        raise HTTPException(422, "A field cannot be empty.")
+    if "state" in changes and changes["state"] not in {"unread", "read", "done"}:
+        raise HTTPException(422, "Invalid reading status.")
+    if "provenance" in changes and changes["provenance"] not in {"note", "caption", "transcript"}:
+        raise HTTPException(422, "Invalid source type.")
+    if "provenance" in changes:
+        changes["source_url"] = None
+    if "content" in changes and "summary" not in changes:
+        changes["summary"] = extractive(changes["content"])
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        stored = conn.execute("SELECT kind,content,provenance FROM items WHERE id=? AND owner=?",
+                              (identifier,owner)).fetchone()
+        if stored is None:
+            raise HTTPException(404, "This item could not be found.")
+        if changes.get("book") is not None:
+            owned(conn, "books", owner, changes["book"])
+        if "content" in changes and changes["content"] != stored["content"]:
+            if "provenance" not in changes:
+                changes["provenance"] = {"link":"caption", "note":"note", "photo":"caption"}[stored["kind"]]
+            changes["source_url"] = None
+            conn.execute("DELETE FROM ai_cache WHERE owner=?", (owner,))
+        if changes:
+            assignments = ",".join(f"{key}=?" for key in changes)
+            conn.execute(f"UPDATE items SET {assignments} WHERE id=? AND owner=?", (*changes.values(), identifier, owner))
+
+
+@app.delete("/api/items/{identifier}", status_code=204)
+def delete_item(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "items", owner, identifier)
+        conn.execute("DELETE FROM items WHERE id=? AND owner=?", (identifier, owner))
+        conn.execute("DELETE FROM ai_cache WHERE owner=?", (owner,))
+
+
+@app.get("/api/items/{identifier}/attachment")
+def attachment(identifier: int, request: Request):
+    with db() as conn:
+        row = conn.execute("SELECT mime,attachment FROM items WHERE id=? AND owner=?",
+                           (identifier, account(conn, request)["id"])).fetchone()
+        if not row or not row["attachment"]:
+            raise HTTPException(404, "Attachment unavailable.")
+        return Response(row["attachment"], media_type=row["mime"])
+
+
+@app.post("/api/items/{identifier}/import-source", status_code=204)
+def import_source(identifier: int, body: AuthorizedSource, request: Request):
+    token = body.token.get_secret_value()
+    if not re.fullmatch(r"[!-~]{5,4096}", token):
+        raise HTTPException(422, "Enter a valid access token.")
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        row = conn.execute("SELECT id,url,platform,content,title FROM items WHERE id=? AND owner=?",
+                           (identifier, owner)).fetchone()
+    if not row:
+        raise HTTPException(404, "This item could not be found.")
+    readers = {"YouTube":source_import.youtube_transcript, "LinkedIn":source_import.linkedin_post,
+               "Instagram":source_import.instagram_caption}
+    if row["platform"] not in readers:
+        raise HTTPException(422, "This item does not have an authorized source integration.")
+    try:
+        provenance, content, url, title = readers[row["platform"]](row["url"], token, body.reference.strip())
+    except (ValueError, OSError, TypeError, KeyError, AttributeError):
+        raise HTTPException(422, "The platform did not return a matching authorized source. Check the access and reference.")
+    with db() as conn:
+        cursor = conn.execute(
+            """UPDATE items SET content=?,provenance=?,source_url=?,summary=?,job='ready',
+               tags=CASE WHEN tags='' THEN ? ELSE tags END,
+               title=CASE WHEN title=? AND ?<>'' THEN ? ELSE title END
+               WHERE id=? AND owner=? AND content=?""",
+            (content, provenance, url, extractive(content), ", ".join(ai.suggested_tags(content)), urlsplit(row["url"]).hostname, title, title,
+             identifier, owner, row["content"]),
+        )
+        if not cursor.rowcount:
+            raise HTTPException(409, "The item changed during import. Reload it and try again.")
+        conn.execute("DELETE FROM ai_cache WHERE owner=?", (owner,))
+
+
+@app.post("/api/items/{identifier}/retry", status_code=204)
+def retry_metadata(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "items", owner, identifier)
+        if os.getenv("LINK_NOTES_METADATA") != "1":
+            raise HTTPException(409, "Enable metadata processing in local settings first.")
+        cursor = conn.execute(
+            """UPDATE items SET job='queued' WHERE id=? AND owner=?
+               AND platform IN ('Web','YouTube') AND job='failed'""", (identifier, owner)
+        )
+        if not cursor.rowcount:
+            raise HTTPException(409, "Only failed website or YouTube jobs can be retried.")
+
+
+@app.get("/api/items/{identifier}/thumbnail")
+def item_thumbnail(identifier: int, request: Request):
+    with db() as conn:
+        row = conn.execute("SELECT thumbnail,thumbnail_mime FROM items WHERE id=? AND owner=?",
+                           (identifier, account(conn, request)["id"])).fetchone()
+    if not row or not row["thumbnail"]:
+        raise HTTPException(404, "Thumbnail unavailable.")
+    return Response(row["thumbnail"], media_type=row["thumbnail_mime"])
+
+
+@app.post("/api/items/{identifier}/review/{action}", status_code=204)
+def review(identifier: int, action: str, request: Request):
+    if action not in {"snooze", "dismiss", "done"}:
+        raise HTTPException(422, "Invalid review action.")
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        row = conn.execute("SELECT review_step,created FROM items WHERE id=? AND owner=?", (identifier, owner)).fetchone()
+        if not row:
+            raise HTTPException(404, "This item could not be found.")
+        step = row["review_step"]
+        if action == "done":
+            conn.execute("UPDATE items SET state='done' WHERE id=? AND owner=?", (identifier, owner))
+        elif action == "snooze":
+            conn.execute("UPDATE items SET review_at=? WHERE id=? AND owner=?", (int(time.time()) + DAY, identifier, owner))
+        else:
+            step = min(3, step + 1)
+            offset = (1, 3, 7, 7)[step]
+            conn.execute("UPDATE items SET review_step=?,review_at=? WHERE id=? AND owner=?",
+                         (step, max(row["created"] + offset * DAY, int(time.time()) + DAY), identifier, owner))
+
+
+def scoped_items(conn, owner, book=None):
+    return [dict(row) for row in conn.execute(
+        f"SELECT {ITEM_COLUMNS} FROM items WHERE owner=? AND (? IS NULL OR book=?) ORDER BY id DESC",
+        (owner, book, book),
+    )]
+
+
+@app.post("/api/ask")
+def ask(body: Question, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        if body.book is not None:
+            owned(conn, "books", owner, body.book)
+        candidates = [row for row in scoped_items(conn, owner, body.book) if row["content"].strip()]
+    query = ai.features(body.question)
+    citations = []
+    for row in ai.rank(db, owner, body.question, candidates, 4):
+        passages = ai.excerpts(row["content"])
+        best = max(passages, key=lambda text: ai.cosine(query, ai.features(text)))
+        citations.append({"id":row["id"], "title":row["title"], "excerpt":best[:420],
+                          "provenance":row["provenance"], "url":row["source_url"] or row["url"]})
+    result = ai.answer(db, owner, body.question, citations)
+    result["message"] = ("Relevant excerpts from your saved sources." if result["citations"] else
+                         "There is insufficient saved information to answer this question.")
+    return result
+
+
+@app.post("/api/search")
+def semantic_search(body: Question, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        if body.book is not None:
+            owned(conn, "books", owner, body.book)
+        items = scoped_items(conn, owner, body.book)
+    if body.inbox_only:
+        items = [row for row in items if row["book"] is None]
+    return {"ids": [row["id"] for row in ai.rank(db, owner, body.question, items)]}
+
+
+@app.post("/api/items/{identifier}/insights")
+def item_insights(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "items", owner, identifier)
+        items = scoped_items(conn, owner)
+        books = [dict(row) for row in conn.execute(
+            "SELECT id,title,description FROM books WHERE owner=? AND archived=0", (owner,)
+        )]
+    item = next(row for row in items if row["id"] == identifier)
+    result = ai.analyze(db, owner, item)
+    result["duplicates"] = [{"id":row["id"],"title":row["title"]} for row in items
+                            if row["id"]!=identifier and ai.near_duplicate(item["content"],row["content"])][:4]
+    result["source"] = {"type":item["provenance"], "url":item["source_url"] or item["url"]}
+    query = item["title"] + " " + item["content"][:1800]
+    result["related"] = [{"id":row["id"], "title":row["title"]} for row in
+                         ai.rank(db, owner, query, [row for row in items if row["id"] != identifier], 4)]
+    vector = ai.features(query)
+    suggestions = sorted(
+        ((ai.cosine(vector, ai.features(row["title"] + " " + row["description"])), row) for row in books),
+        key=lambda pair:pair[0], reverse=True,
+    )
+    result["books"] = [{"id":row["id"],"title":row["title"]} for score,row in suggestions[:3]
+                       if score > 0.04 and row["id"] != item["book"]]
+    return result
+
+
+@app.get("/api/books/{identifier}/brief")
+def book_brief(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "books", owner, identifier)
+        items = scoped_items(conn, owner, identifier)
+    from collections import Counter
+    categories = Counter()
+    for row in items:
+        categories.update(ai.local_analysis(row["content"])["tags"])
+    return {"mode":"extractive", "total":len(items),
+            "unread":sum(row["state"] == "unread" for row in items),
+            "completed":sum(row["state"] == "done" for row in items),
+            "themes":[word for word,_ in categories.most_common(6)],
+            "recent":[{"id":row["id"],"title":row["title"]} for row in items[:4]]}
+
+
+@app.post("/api/tasks", status_code=201)
+def create_task(body: Task, request: Request):
+    with db() as conn:
+        identifier = conn.execute("INSERT INTO tasks(owner,title,due,done) VALUES(?,?,?,?)",
+                                  (account(conn, request)["id"], body.title.strip(), body.due.isoformat() if body.due else "", body.done)).lastrowid
+        return {"id": identifier}
+
+
+@app.put("/api/tasks/{identifier}", status_code=204)
+def edit_task(identifier: int, body: Task, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "tasks", owner, identifier)
+        conn.execute("UPDATE tasks SET title=?,due=?,done=? WHERE id=? AND owner=?",
+                     (body.title.strip(), body.due.isoformat() if body.due else "", body.done, identifier, owner))
+
+
+@app.delete("/api/tasks/{identifier}", status_code=204)
+def delete_task(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        owned(conn, "tasks", owner, identifier)
+        conn.execute("DELETE FROM tasks WHERE id=? AND owner=?", (identifier, owner))
+
+
+@app.post("/api/demo", status_code=201)
+def demo(response: Response):
+    from demo import BOOKS, SAVES
+    now = int(time.time())
+    with db() as conn:
+        owner = conn.execute("INSERT INTO users(email,name,password) VALUES(?,?,?)",
+                             (secrets.token_hex(12) + "@demo.invalid", "Alex · Demo", "00" * 16 + ":" + "0" * 128)).lastrowid
+        books = [conn.execute("INSERT INTO books(title,description,color,owner,pinned) VALUES(?,?,?,?,?)",
+                              (*entry, owner, index == 0)).lastrowid for index, entry in enumerate(BOOKS)]
+        for book, title, content, tags, state, hours in SAVES:
+            created = now - hours * 3600
+            conn.execute(
+                """INSERT INTO items(owner, book, kind, title, platform, content, provenance, summary, tags, state, created, review_at)
+                   VALUES(?,?,'note',?,'Note',?,'note',?,?,?,?,?)""",
+                (owner, books[book] if book is not None else None, title, content, extractive(content), tags, state, created, created + DAY),
+            )
+        conn.execute("INSERT INTO tasks(owner,title,due) VALUES(?,?,?)",
+                     (owner, "Practice an interview story", date.fromtimestamp(now + 3 * DAY).isoformat()))
+        issue_session(conn, response, owner)
+    return {"id": owner}

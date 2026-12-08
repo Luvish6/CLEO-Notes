@@ -1,0 +1,15 @@
+# Requirements coverage
+
+| Area | Current implementation | Open work |
+| --- | --- | --- |
+| Account | Email/password, private sessions, starter prompts, deletion | Google, verification, recovery, richer profile and onboarding |
+| Frontend | Responsive workspace, covers/icons, thumbnails, keyboard shortcuts, skeletons, themes, typed Next.js preview and React homepage bookshelf | Port remaining views and dialogs to React, broader accessibility audit |
+| Books | Create, edit, archive, pin, list/grid, move items, progress and brief | Uploaded cover art, sections and maps |
+| Capture | URL deduplication, text/photo, manual captions/transcripts, public website article/metadata, guarded thumbnails, queue status and retry | More complex sites and CDN thumbnails, PDF/OCR/audio, PWA and extension |
+| Platforms | YouTube public oEmbed and authorized caption import, Instagram authorized caption, LinkedIn authorized public post | Live credential verification, automatic OAuth enrollment and broader LinkedIn URL forms |
+| Search | Keyword search, filters, concept vectors and optional Ollama embeddings, related and near-duplicate saves | Expanded multilingual vocabulary, scalable vector index |
+| Intelligence | Source-labelled extracts and takeaways, automatic tags, book suggestions, optional model synthesis and RAG with server-validated citation IDs | Provider live tests, quality evaluation and token/cost accounting |
+| Productivity | Daily review, tasks, exact-date task suggestions with review, automatically assembled extractive Book Brief | Custom schedules, calendar, digest, Daily Focus and deeper model-generated briefs |
+| Portability | JSON metadata/text, Markdown, print to PDF | Attachment-inclusive archive, revocable sharing and imports |
+| v1.1 and extras | Authorized transcripts, scoped recommendations and Smart Inbox suggestions via item insights | PDF, OCR, quizzes, flashcards, voice, travel, Claim Check, knowledge graph, link health, offline PWA and extension |
+| Delivery | Local SQLite upgrades, RLS/Storage staging SQL and cutover plan, Windows and container config | Supabase adapter, migration rehearsal and hosted production validation |

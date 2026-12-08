@@ -1,0 +1,13 @@
+# Test report
+
+## Executed
+
+- `npm --prefix frontend run build` passed TypeScript checking and generated the Next.js static export.
+- `python -m unittest discover -s tests -v` passed all 14 tests. Coverage includes SQLite migration and repeat startup, auth, account isolation, duplicate URLs, source import authorization, DNS and robots rules, failed extraction, upload rejection, semantic search, model fallback and cache isolation, citation validation, explicit dates and reminder state.
+- Headless Edge with Playwright passed the desktop and mobile workflows on / and /preview/. Scenarios covered the React shelf, same session and data across entry points, custom icons, note capture, keyword and meaning search, citations, task suggestions, Markdown export and mobile navigation. The 1440 px desktop and 390 px mobile screenshots were inspected, and both layouts passed horizontal overflow assertions.
+- Live public website extraction succeeded on Python.org and returned article text. YouTube's public oEmbed returned a title and thumbnail. Another website fixture was rejected for a certificate-chain error with TLS verification enabled.
+- The Context7 MCP public endpoint was reachable and returned targeted Next.js static export and Ollama embedding excerpts. Official publisher documentation supplied requirements for the authorized adapters.
+
+## Runtime coverage still open
+
+Credentialed YouTube, Instagram and LinkedIn imports, the Ollama and hosted model paths, and successful metadata jobs with fixture content were verified with mocks or targeted adapter tests. Live credentials and a running local model were unavailable. Postgres/RLS and private storage SQL were prepared without running a migration or provisioning a hosted instance. Container build, accessibility scoring and load testing remain open.

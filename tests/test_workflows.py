@@ -1,0 +1,205 @@
+import base64
+import asyncio
+import json
+import os
+import socket
+import tempfile
+import unittest
+from urllib.parse import urlsplit
+from pathlib import Path
+from unittest.mock import patch
+
+from metadata import fetch_metadata, public_address
+
+
+class Client:
+    def __init__(self, application):
+        self.application = application
+        self.cookies = {}
+
+    def call(self, path, payload=None, method=None, expected=200, headers=None):
+        return asyncio.run(self.request(path, payload, method, expected, headers))
+
+    async def request(self, path, payload, method, expected, headers):
+        from http.cookies import SimpleCookie
+        target = urlsplit(path)
+        body = json.dumps(payload).encode() if payload is not None else b""
+        cookie = "; ".join(f"{key}={value}" for key, value in self.cookies.items())
+        request_headers = {"host": "localhost", "cookie": cookie, "content-type": "application/json",
+                           "content-length": str(len(body)), **(headers or {})}
+        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"}, "scheme": "http",
+                 "method": method or ("POST" if payload is not None else "GET"), "path": target.path,
+                 "query_string": target.query.encode(), "root_path": "", "client": ("127.0.0.1", 0),
+                 "server": ("localhost", 80), "http_version": "1.1",
+                 "headers": [(k.lower().encode(), v.encode()) for k, v in request_headers.items()]}
+        response_headers, chunks = [], []
+        status = 0
+
+        received = False
+
+        async def receive():
+            nonlocal received
+            if received:
+                await asyncio.Event().wait()
+            received = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                response_headers.extend(message["headers"])
+            elif message["type"] == "http.response.body":
+                chunks.append(message.get("body", b""))
+
+        await self.application(scope, receive, send)
+        content = b"".join(chunks)
+        if status != expected:
+            raise AssertionError((path, expected, status, content[:400]))
+        for key, value in response_headers:
+            if key == b"set-cookie":
+                parsed = SimpleCookie(value.decode())
+                for name, morsel in parsed.items():
+                    self.cookies[name] = morsel.value
+        if content and any(key == b"content-type" and value.startswith(b"application/json") for key, value in response_headers):
+            return json.loads(content)
+        return content
+
+
+class Workflows(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        settings = patch.dict(os.environ, {"LINK_NOTES_DB": str(Path(temp.name) / "test.db"),
+                                           "LINK_NOTES_METADATA": "1"})
+        settings.start()
+        cls.addClassCleanup(settings.stop)
+        import app
+        cls.application = app.app
+        cls.backend = app
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        database = patch.object(self.backend, "DATABASE", Path(temp.name) / "isolated.db")
+        database.start()
+        self.addCleanup(database.stop)
+        limit = patch.object(self.backend, "rate", self.backend.RateLimit())
+        limit.start()
+        self.addCleanup(limit.stop)
+        self.backend.initialize()
+
+
+    def test_account_library_capture_and_isolation(self):
+        a, b = Client(self.application), Client(self.application)
+        a.call("/api/library", expected=401)
+        credentials = {"email": "one@example.test", "password": "long-test-password", "name": "One"}
+        a.call("/api/register", credentials, expected=201)
+        b.call("/api/register", {**credentials, "email": "two@example.test"}, expected=201)
+        book = a.call("/api/books", {"title": "Design"}, expected=201)["id"]
+        b.call(f"/api/books/{book}", {"title": "Unowned"}, method="PUT", expected=404)
+        b.call("/api/items", {"kind": "note", "book": book, "content": "No access."}, expected=404)
+        item = a.call("/api/items", {"book": book, "url": "https://youtu.be/dQw4w9WgXcQ?si=test",
+                      "content": "Use visible focus indicators. Test keyboard navigation."}, expected=201)["id"]
+        duplicate = a.call("/api/items", {"url": "https://youtube.com/shorts/dQw4w9WgXcQ?utm_source=example"}, expected=201)
+        self.assertEqual(duplicate, {"id": item, "duplicate": True})
+        saved = a.call("/api/library")["items"][0]
+        self.assertEqual(saved["provenance"], "caption")
+        self.assertIn("visible focus", saved["summary"])
+        self.assertEqual(saved["review_at"] - saved["created"], 86400)
+        answer = a.call("/api/ask", {"question": "What about focus indicators?", "book": book})
+        self.assertEqual(answer["citations"][0]["id"], item)
+        self.assertFalse(b.call("/api/ask", {"question": "focus indicators"})["citations"])
+        b.call(f"/api/items/{item}", {"state": "done"}, method="PATCH", expected=404)
+        a.call(f"/api/items/{item}/review/dismiss", method="POST", expected=204)
+        self.assertEqual(a.call("/api/library")["items"][0]["review_step"], 1)
+        a.call(f"/api/books/{book}", method="DELETE", expected=204)
+        self.assertIsNone(a.call("/api/library")["items"][0]["book"])
+        a.call("/api/logout", method="POST", expected=204)
+        a.call("/api/library", expected=401)
+        a.call("/api/login", credentials)
+        self.assertEqual(len(a.call("/api/library")["items"]), 1)
+        a.call("/api/books", {"title": "Deletion cascade"}, expected=201)
+        a.call("/api/account", method="DELETE", expected=204)
+        a.call("/api/library", expected=401)
+
+    def test_upload_tasks_and_failed_metadata(self):
+        client = Client(self.application)
+        client.call("/api/demo", method="POST", expected=201)
+        self.assertEqual(len(client.call("/api/library")["books"]), 4)
+        client.call("/api/items", {"kind": "photo", "attachment": "YQ=="}, expected=422)
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII="
+        item = client.call("/api/items", {"kind": "photo", "title": "Screenshot", "attachment": png}, expected=201)["id"]
+        self.assertEqual(client.call(f"/api/items/{item}/attachment"), base64.b64decode(png))
+        client.call("/api/items", {"url": "file:///windows/system.ini"}, expected=422)
+        client.call("/api/items", {"url": "http://127.0.0.1/?utm_source=test"}, expected=201)
+        self.backend.metadata_worker(self.backend.db, self.backend.extractive)
+        row = next(i for i in client.call("/api/library")["items"] if i["url"] == "http://127.0.0.1/")
+        self.assertEqual(row["job"], "failed")
+        self.assertEqual(row["summary"], "")
+        client.call("/api/items", {"kind": "note", "content": "Cross site"}, expected=403,
+                    headers={"Origin": "https://other.example"})
+        task = client.call("/api/tasks", {"title": "Review notes", "due": "2026-12-15"}, expected=201)["id"]
+        client.call(f"/api/tasks/{task}", {"title": "Review notes", "done": True}, method="PUT", expected=204)
+        self.assertTrue(next(t for t in client.call("/api/library")["tasks"] if t["id"] == task)["done"])
+
+
+    def test_upgrade_legacy_database_and_scoped_source_workflows(self):
+        import sqlite3
+        existing = Path(self.backend.DATABASE).with_name("legacy.db")
+        with sqlite3.connect(existing) as conn:
+            conn.executescript((self.backend.ROOT / "migrations/001.sql").read_text())
+            conn.execute("INSERT INTO users VALUES(11,'old@example.test','Original','hash')")
+            conn.execute("INSERT INTO books(id,owner,title,description,color) VALUES(12,11,'Legacy shelf','','blue')")
+        with patch.object(self.backend,"DATABASE",existing):
+            self.backend.initialize()
+            self.backend.initialize()
+            with self.backend.db() as conn:
+                self.assertEqual(tuple(conn.execute("SELECT id,title,icon FROM books").fetchone()),(12,"Legacy shelf",""))
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],3)
+
+        a,b = Client(self.application),Client(self.application)
+        a.call("/api/demo",method="POST",expected=201)
+        b.call("/api/demo",method="POST",expected=201)
+        book = a.call("/api/books",{"title":"Hiking","icon":"travel"},expected=201)["id"]
+        item = a.call("/api/items",{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ","book":book},expected=201)["id"]
+        b.call(f"/api/items/{item}/insights",method="POST",expected=404)
+        b.call(f"/api/items/{item}/thumbnail",expected=404)
+        b.call("/api/search",{"question":"hiking","book":book},expected=404)
+        with patch("source_import.youtube_transcript",return_value=("authorized transcript","Prepare for the trail by 2027-01-05.","https://www.youtube.com/watch?v=dQw4w9WgXcQ","")) as importer:
+            b.call(f"/api/items/{item}/import-source",{"token":"mock-token"},expected=404)
+            importer.assert_not_called()
+            a.call(f"/api/items/{item}/import-source",{"token":"mock-token"},expected=204)
+        result=a.call(f"/api/items/{item}/insights",method="POST")
+        self.assertEqual(result["source"]["type"],"authorized transcript")
+        self.assertEqual(result["suggestions"][0]["due"],"2027-01-05")
+        found=a.call("/api/search",{"question":"hiking","book":book})
+        self.assertEqual(found["ids"],[item])
+        answer=a.call("/api/ask",{"question":"What should I prepare for the trail?","book":book})
+        self.assertEqual(answer["citations"][0]["excerpt"],"Prepare for the trail by 2027-01-05.")
+        self.assertEqual(answer["mode"],"extractive")
+        self.assertEqual(a.call(f"/api/books/{book}/brief")["total"],1)
+
+
+class MetadataTests(unittest.TestCase):
+    def test_rejects_non_public_dns_records(self):
+        def record(address):
+            return (socket.AF_INET, socket.SOCK_STREAM, 0, "", (address, 443))
+        with patch("metadata.socket.getaddrinfo", return_value=[record("8.8.8.8"), record("127.0.0.1")]):
+            with self.assertRaises(ValueError):
+                public_address("example.test")
+
+    def test_parses_permitted_public_metadata_and_honors_robots(self):
+        with patch("metadata.public_address", return_value="8.8.8.8"), patch("metadata.read") as read:
+            read.side_effect = ["User-agent: *\nDisallow: /private", "<title>A title</title><meta name='description' content='A description.'>"]
+            self.assertEqual(fetch_metadata("https://example.test/read"), ("A title", "A description."))
+            read.reset_mock()
+            read.side_effect = ["User-agent: *\nDisallow: /"]
+            with self.assertRaises(ValueError):
+                fetch_metadata("https://example.test/read")
+            self.assertEqual(read.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,11 @@
+.env
+.venv/
+.vendor/
+data/
+__pycache__/
+*.pyc
+frontend/.next/
+frontend/out/
+frontend/node_modules/
+frontend/next-env.d.ts
+*.tsbuildinfo

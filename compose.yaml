@@ -1,0 +1,9 @@
+services:
+  link-notes:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - link_notes_data:/srv/link-notes/data
+volumes:
+  link_notes_data:
