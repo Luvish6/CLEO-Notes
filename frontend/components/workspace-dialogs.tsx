@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { api, encodeAttachment, fields, safeLink } from "./client"
 import { icons } from "./bookshelf"
 import { Dialog, Empty, Form } from "./primitives"
+import { StudyPanel } from "./study-panel"
 import { provenance } from "./types"
 import type { Book, Brief, CaptureKind, Destination, Insights, Item, Library, Popup, Reference, Task } from "./types"
 
@@ -147,12 +148,15 @@ function EditTask({controls,task,suggestion}: {
 }) {
   return <Form text={suggestion ? "Create task" : "Save task"} submit={async data => {
     await api(task ? `tasks/${task.id}` : "tasks",task ? "PUT" : "POST",{
-      title:fields(data,"title"),due:fields(data,"due") || null,done:!!task?.done,
+      title:fields(data,"title"),due:fields(data,"due") || null,done:!!task?.done,priority:fields(data,"priority"),
     })
     await controls.changed("Task saved.");controls.close()
   }} after={task && <button type="button" className="danger" onClick={() => controls.open({type:"delete",resource:"tasks",id:task.id})}>Delete task</button>}>
     <label>Task<input name="title" maxLength={200} required defaultValue={task?.title || suggestion?.title}/></label>
     <label>Due date<input type="date" name="due" defaultValue={task?.due || suggestion?.due || ""}/></label>
+    <label>Priority<select aria-label="Priority" name="priority" defaultValue={task?.priority || "normal"}>
+      <option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option>
+    </select></label>
   </Form>
 }
 
@@ -231,6 +235,9 @@ export function WorkspaceDialog(controls: Controls) {
       if (popup.resource === "account") controls.signOut()
       else {await controls.changed("Deleted.");close();if (popup.resource === "books") controls.go({page:"books"})}
     }} after={<button type="button" onClick={close}>Cancel</button>}><p>{description}</p></Form>
+  } else if (popup.type === "study" && book) {
+    title = "Study practice"
+    content = <StudyPanel book={book.id} openSource={id => open({type:"item",id})}/>
   } else if (popup.type === "brief" && book) {
     title = book.title + " brief"
     content = <FetchPanel<Brief> path={`books/${book.id}/brief`}>{brief => <div className="stack">

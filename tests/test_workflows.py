@@ -157,7 +157,7 @@ class Workflows(unittest.TestCase):
             self.backend.initialize()
             with self.backend.db() as conn:
                 self.assertEqual(tuple(conn.execute("SELECT id,title,icon FROM books").fetchone()),(12,"Legacy shelf",""))
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],4)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],6)
 
         a,b = Client(self.application),Client(self.application)
         a.call("/api/demo",method="POST",expected=201)
@@ -225,6 +225,56 @@ class Workflows(unittest.TestCase):
         self.assertEqual(item["provenance"], "screenshot OCR and caption")
         self.assertIn("Manual source.", item["content"])
         self.assertIn("Unique visible text.", item["summary"])
+
+
+    def test_study_uses_literal_evidence_and_records_private_progress(self):
+        a, b = Client(self.application), Client(self.application)
+        for client in (a, b):
+            client.call("/api/demo", method="POST", expected=201)
+        book = a.call("/api/books", {"title":"Geology"}, expected=201)["id"]
+        text = "Basalt is formed by cooling volcanic lava. Quartz often appears in granite and sandstone."
+        item = a.call("/api/items", {"kind":"note","book":book,"content":text}, expected=201)["id"]
+        path = f"/api/books/{book}/study"
+        b.call(path, expected=404)
+        cards = a.call(path)["cards"]
+        card = next(c for c in cards if c["options"])
+        self.assertNotIn("answer", card)
+        self.assertIn("____", card["prompt"])
+        payload = {"question":card["id"],"mode":"flashcard"}
+        b.call(path, payload, expected=404)
+        revealed = a.call(path,payload)
+        self.assertEqual(revealed["citation"]["id"],item)
+        self.assertIn(revealed["citation"]["excerpt"],text)
+        self.assertEqual(card["prompt"].replace("____",revealed["answer"]),revealed["citation"]["excerpt"])
+        a.call(path,{**payload,"mode":"quiz","answer":"invented"},expected=422)
+        graded = a.call(path,{**payload,"mode":"quiz","answer":revealed["answer"]})
+        self.assertTrue(graded["correct"])
+        self.assertEqual(graded["progress"],{"attempts":1,"correct":1,"reviews":1})
+        saved = next(c for c in a.call(path)["cards"] if c["id"]==card["id"])
+        self.assertEqual(saved["progress"]["correct"],1)
+
+
+    def test_review_settings_priorities_and_inbox_suggestions(self):
+        a, b = Client(self.application), Client(self.application)
+        for client in (a,b):
+            client.call("/api/demo",method="POST",expected=201)
+        a.call("/api/settings/review",{"days":[2,2,12]},method="PUT",expected=422)
+        a.call("/api/settings/review",{"days":[2,4,12]},method="PUT",expected=204)
+        self.assertEqual(a.call("/api/library")["review_days"],[2,4,12])
+        self.assertEqual(b.call("/api/library")["review_days"],[1,3,7])
+        book = a.call("/api/books",{"title":"Volcanic Basalt Guide"},expected=201)["id"]
+        item = a.call("/api/items",{"kind":"note","title":"Volcanic Basalt",
+                                   "content":"Volcanic basalt guide."},expected=201)["id"]
+        saved = next(row for row in a.call("/api/library")["items"] if row["id"]==item)
+        self.assertEqual(saved["review_at"]-saved["created"],2*86400)
+        a.call(f"/api/items/{item}/review/dismiss",method="POST",expected=204)
+        after = next(row for row in a.call("/api/library")["items"] if row["id"]==item)
+        self.assertEqual(after["review_at"]-saved["created"],4*86400)
+        self.assertEqual(a.call("/api/inbox/suggestions")["suggestions"][str(item)]["id"],book)
+        self.assertNotIn(str(item),b.call("/api/inbox/suggestions")["suggestions"])
+        task = a.call("/api/tasks",{"title":"Confirm schedule","priority":"high"},expected=201)["id"]
+        a.call(f"/api/tasks/{task}",{"title":"Confirm schedule","done":True},method="PUT",expected=204)
+        self.assertEqual(next(row for row in a.call("/api/library")["tasks"] if row["id"]==task)["priority"],"high")
 
 
 class MetadataTests(unittest.TestCase):

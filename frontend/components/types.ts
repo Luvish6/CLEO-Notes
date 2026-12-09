@@ -13,10 +13,11 @@ export interface Item {
   url: string | null; source_url: string | null; thumbnail_mime: string | null
   metadata_description: string; ocr_text?: string; mime: string | null; job: string
 }
-export interface Task { id: number; title: string; due: string; done: boolean }
+export interface Task { id: number; title: string; due: string; done: boolean; priority?: "low" | "normal" | "high" }
 export interface Library {
   user: { id: number; name: string; email: string }
   books: Book[]; items: Item[]; tasks: Task[]
+  review_days?: [number,number,number]
 }
 export interface Citation {id: number; title: string; excerpt: string; provenance: string; page?: number}
 export interface Answer {mode: string; answer: string; message: string; citations: Citation[]}
@@ -31,7 +32,7 @@ export type Destination = {page: Page; id?: number}
 export type Popup =
   | {type: "capture"; kind: CaptureKind}
   | {type: "book"; id?: number}
-  | {type: "item" | "import" | "brief" | "insights"; id: number}
+  | {type: "item" | "import" | "brief" | "insights" | "study"; id: number}
   | {type: "task"; id?: number; suggestion?: {title: string; due: string | null}}
   | {type: "delete"; resource: "books" | "items" | "tasks" | "account"; id?: number}
 

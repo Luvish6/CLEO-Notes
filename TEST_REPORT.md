@@ -19,3 +19,7 @@ The Next.js build and all 14 prior API tests passed. The same desktop and mobile
 ## Document capture
 
 All 16 API tests and the Next.js build passed. Browser coverage included the classic and React desktop/mobile workflows and React PDF upload, page-2 citation, and private file download. The parser ran against actual valid and malformed PDF bytes. OCR availability, authorization, error, persistence and repeat-call behavior were tested with mocks. Tesseract was unavailable on this machine, so live recognition accuracy remains open.
+
+## Study and productivity
+
+The Next.js build and all 18 API tests passed. The new tests cover literal study evidence, server grading, private progress, configurable review dates, task priority compatibility, and account-scoped Inbox suggestions. Headless Edge passed Classic and React desktop/mobile smoke tests, plus the private-account workflow, PDF upload/download, page citations in Ask Your Book and flashcards, and saving a review schedule. The updated mobile dashboard was visually inspected.

@@ -36,13 +36,17 @@ Open [CLEO Notes](http://127.0.0.1:8000/). Build before starting or restart the 
 - Optional local synthesis uses a model already installed in Ollama. Set `LINK_NOTES_AI_PROVIDER=ollama` and `LINK_NOTES_AI_MODEL` to its name. Also set `LINK_NOTES_OLLAMA_EMBED_MODEL` for embeddings. Ollama must listen on loopback port 11434. Provider errors fall back to local extracts.
 - Hosted synthesis requires `LINK_NOTES_AI_PROVIDER=hosted`, explicit `LINK_NOTES_HOSTED_AI_APPROVED=1`, an HTTPS Chat Completions endpoint in `LINK_NOTES_HOSTED_AI_URL`, and an approved model and key. This mode sends the relevant source text to the configured endpoint. Keep credentials in your environment.
 
-## Verification
-
-### Documents and screenshots
+## Documents and screenshots
 
 The React capture dialog accepts PDFs up to 5 MB and 60 pages. CLEO Notes indexes up to 30,000 characters per PDF, deduplicates files per account, and cites the matching PDF page in Ask Your Book. Scanned PDFs may have no extractable text.
 
 For screenshot OCR, install Tesseract with English language data and put it on PATH. Set `LINK_NOTES_TESSERACT` to the executable path if needed. Open a saved screenshot and choose **Extract screenshot text**. OCR runs locally.
+
+## Study and daily planning
+
+Open a book and select **Study practice** for fill-in-the-blank quizzes and flashcards based on saved passages, with source explanations and progress. Quiz questions appear when the book has enough text to generate choices. Daily Focus shows open tasks that are due or high priority. Settings can change future review intervals. An item already scheduled keeps its due date until its next review action.
+
+## Verification
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v

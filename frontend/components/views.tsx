@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { api, download, fields } from "./client"
 import { Bookshelf } from "./bookshelf"
 import { Empty, Form, Heading } from "./primitives"
-import type { Answer, Book, Destination, Item, Library, Popup, Task } from "./types"
+import type { Answer, Book, Destination, Item, Library, Popup, Reference, Task } from "./types"
 import { provenance } from "./types"
 
 type Open = (popup: Popup) => void
@@ -10,8 +10,8 @@ export type ReviewAction = "done" | "snooze" | "dismiss"
 type Review = (id: number, action: ReviewAction) => void
 type Toggle = (task: Task, done: boolean) => void
 
-export function ItemList({items, open, review, grid = false, empty = "No saved items match these filters."}: {
-  items: Item[]; open: Open; review?: Review; grid?: boolean; empty?: string
+export function ItemList({items, open, review, grid = false, suggestions, empty = "No saved items match these filters."}: {
+  items: Item[]; open: Open; review?: Review; grid?: boolean; suggestions?: Record<number,Reference>; empty?: string
 }) {
   if (!items.length) return <Empty>{empty}</Empty>
   return <div className={grid ? "grid" : "list"}>
@@ -22,6 +22,7 @@ export function ItemList({items, open, review, grid = false, empty = "No saved i
         <small>{item.platform} · {provenance[item.provenance] ?? item.provenance}{item.favorite ? " · ★" : ""}</small>
         {item.job !== "ready" && <small className="processing">{item.job === "queued" ? "Metadata queued" : "Metadata unavailable"}</small>}
         {item.summary && <small>{item.summary}</small>}
+        {suggestions?.[item.id] && <small>Suggested book: {suggestions[item.id].title}</small>}
       </div>
       {review ? <div className="actions"><button onClick={() => review(item.id,"snooze")}>Snooze</button><button onClick={() => review(item.id,"dismiss")}>Dismiss</button><button onClick={() => review(item.id,"done")}>Done</button></div> :
         <span className="pill">{item.state}</span>}
@@ -35,6 +36,7 @@ export function Tasks({rows, open, toggle}: {rows: Task[]; open: Open; toggle: T
     <input type="checkbox" checked={!!task.done} onChange={event => toggle(task,event.target.checked)} aria-label={"Complete "+task.title}/>
     <div className="row-data"><button onClick={() => open({type:"task",id:task.id})}>{task.title}</button>
       <small>{task.due || "No due date"}</small></div>
+    {task.priority && task.priority !== "normal" && <span className="pill">{task.priority} priority</span>}
   </div>)}</div>
 }
 
@@ -51,6 +53,10 @@ export function Dashboard({library, go, open, save, toggle}: {
   const stats = [["Saved items",items.length],["Books",active.length],["Unread",items.filter(item => item.state === "unread").length],
     ["Completed",items.filter(item => item.state === "done").length]]
   const upcoming = tasks.filter(task => !task.done && task.due).sort((a,b) => a.due.localeCompare(b.due)).slice(0,3)
+  const now = new Date()
+  const date = [now.getFullYear(),now.getMonth()+1,now.getDate()].map(value => String(value).padStart(2,"0")).join("-")
+  const focus = tasks.filter(task => !task.done && (task.priority === "high" || !!task.due && task.due <= date))
+    .sort((a,b) => (a.due || "9999").localeCompare(b.due || "9999")).slice(0,3)
   return <>
     <div className="intro"><span className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</span>
       <h1>Welcome, {user.name.split(" ")[0]}.</h1></div>
@@ -67,6 +73,8 @@ export function Dashboard({library, go, open, save, toggle}: {
       <section><Heading text="Recent saves" action={<button onClick={() => go({page:"items"})}>View all</button>}/>
         <ItemList items={items.slice(0,5)} open={open} empty="Saved links, notes and photos will appear here."/></section>
     </div><div className="stack">
+      <section><Heading text="Daily Focus"/>
+        {focus.length ? <Tasks rows={focus} open={open} toggle={toggle}/> : <Empty>No overdue, due today, or high-priority tasks.</Empty>}</section>
       <section><Heading text="Today’s review" action={<button onClick={() => go({page:"review"})}>Open</button>}/>
         <ItemList items={reviewItems(items).slice(0,3)} open={open} empty="You’re caught up for today."/></section>
       <section><Heading text="Upcoming tasks" action={<button onClick={() => go({page:"tasks"})}>View tasks</button>}/>
@@ -89,8 +97,17 @@ export function Browse({items, book, title, inbox, go, open, focusSearch}: {
   const [meaning,setMeaning] = useState<{query: string; ids: number[]} | null>(null)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState("")
+  const [suggestions,setSuggestions] = useState<Record<number,Reference>>({})
   const search = useRef<HTMLInputElement>(null)
   useEffect(() => { if (focusSearch) search.current?.focus() }, [focusSearch])
+  useEffect(() => {
+    if (!inbox) return
+    let live = true
+    api<{suggestions: Record<number,Reference>}>("inbox/suggestions").then(
+      result => {if (live) setSuggestions(result.suggestions)}, () => {},
+    )
+    return () => {live = false}
+  }, [inbox,items])
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const semantic = meaning?.query === query ? meaning.ids : undefined
   const matching = items.map(item => {
@@ -125,6 +142,7 @@ export function Browse({items, book, title, inbox, go, open, focusSearch}: {
     {book && <div className="toolbar">
       <button className="primary" onClick={() => open({type:"capture",kind:"link"})}>+ Add item</button>
       <button onClick={() => open({type:"brief",id:book.id})}>Book Brief</button>
+      <button onClick={() => open({type:"study",id:book.id})}>Study practice</button>
       <button onClick={() => go({page:"ask",id:book.id})}>Ask this book</button>
       <button onClick={markdown}>Export Markdown</button><button onClick={() => window.print()}>Print / PDF</button>
     </div>}
@@ -143,7 +161,7 @@ export function Browse({items, book, title, inbox, go, open, focusSearch}: {
       <button onClick={() => setGrid(!grid)}>{grid ? "List view" : "Grid view"}</button>
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <ItemList items={matching.map(({item}) => item)} open={open} grid={grid}/>
+    <ItemList items={matching.map(({item}) => item)} open={open} grid={grid} suggestions={suggestions}/>
   </>
 }
 

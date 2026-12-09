@@ -20,4 +20,8 @@ Use TEST_REPORT.md for the latest executed checks. Port the book page and captur
 
 Baseline bbe9736 was pushed to the empty official repository after staged-file checks. The React migration is on feat/cleo-next-workspace. The root selects the built React workspace and Classic remains available at /classic/. Existing SQLite records and API payloads are preserved. Feature parity and screenshots are tracked in TEST_REPORT.md.
 
-Document capture adds private PDF downloads, account-scoped file hashes, searchable extraction, page citations and an optional Tesseract OCR workflow. Resume with study practice and productivity, then travel, offline capture and the Supabase rehearsal. A live Tesseract installation is still needed for accuracy checks.
+Document capture adds private PDF downloads, account-scoped file hashes, searchable extraction, page citations and an optional Tesseract OCR workflow. A live Tesseract installation is still needed for accuracy checks.
+
+Study practice adds extractive multiple-choice and flashcard flows with cited evidence and private progress. Daily Focus, editable task priorities, review intervals and direct Smart Inbox book suggestions extend local productivity.
+
+Resume with travel books. Start with account-owned saved locations, reviewable extraction suggestions and manual correction. Then implement map and itinerary flows using verified saved coordinates. Run browser QA before moving to offline capture, the extension and the disposable Supabase rehearsal.

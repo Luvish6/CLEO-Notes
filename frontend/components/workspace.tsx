@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ApiError, api, download, fields } from "./client"
 import { Brand, Empty, Form, Heading } from "./primitives"
 import { Skeleton } from "./ui/skeleton"
@@ -28,6 +28,11 @@ export function Workspace() {
   const [pdfEnabled,setPdfEnabled] = useState(false)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const main = useRef<HTMLElement>(null)
+  const browseItems = useMemo(() => {
+    const items = library?.items ?? []
+    return destination.page === "book" ? items.filter(item => item.book === destination.id) :
+      destination.page === "inbox" ? items.filter(item => item.book === null) : items
+  }, [library,destination.page,destination.id])
 
   function announce(message: string) {
     if (noticeTimer.current) clearTimeout(noticeTimer.current)
@@ -126,8 +131,6 @@ export function Workspace() {
   const activeBooks = library.books.filter(book => !book.archived)
   const archivedBooks = library.books.filter(book => book.archived)
   const sectionTitle = page === "book" ? book?.title : page === "settings" ? "Settings" : navigation.find(entry => entry[0] === page)?.[2]
-  const browseItems = page === "book" ? library.items.filter(item => item.book === id) :
-    page === "inbox" ? library.items.filter(item => item.book === null) : library.items
   const openBook = (id: number) => go({page:"book",id})
   const popupKey = popup ? [popup.type,"id" in popup ? popup.id : "",popup.type === "capture" ? popup.kind : ""].join("/") : ""
   return <div className="layout cleo-workspace">
@@ -164,6 +167,17 @@ export function Workspace() {
       {page === "review" && <><Heading text="Daily Review" main/><ItemList items={reviewItems(library.items)}
         open={setPopup} review={review} empty="No items are due for review."/></>}
       {page === "settings" && <><Heading text="Settings" main/><div className="stack"><p className="muted">{library.user.email}</p>
+        <section className="panel stack"><h2>Review schedule</h2>
+          <p className="muted">Set three increasing day offsets from the date you save an item.</p>
+          <Form text="Save schedule" submit={async data => {
+            await api("settings/review","PUT",{days:[1,2,3].map(step => Number(data.get("review-"+step)))})
+            await changed("Review schedule saved.")
+          }}>
+            <div className="actions">{(library.review_days || [1,3,7]).map((day,index) =>
+              <label key={index}>Review {index+1} (days)<input type="number" min={1} max={365} required
+                name={`review-${index+1}`} defaultValue={day}/></label>)}</div>
+          </Form>
+        </section>
         <div className="actions"><button aria-pressed={dark} onClick={() => {localStorage.setItem("ln-theme",dark ? "light" : "dark");setDark(!dark)}}>Switch theme</button>
           <button onClick={() => download("cleo-notes.json",JSON.stringify(library,null,2),"application/json")}>Export library JSON</button>
           <button onClick={() => void guarded(async () => {await api("logout","POST");signOut()})}>Sign out</button>

@@ -10,8 +10,10 @@ import time
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
+from typing import Literal
 import intelligence as ai
 import documents
+import study
 import source_import
 from runtime import RateLimit, lifespan_for, metadata_worker
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -168,10 +170,21 @@ class Question(BaseModel):
     inbox_only: bool = False
 
 
+class StudyResponse(BaseModel):
+    question: str = Field(min_length=24, max_length=24)
+    mode: str
+    answer: str = Field(default="", max_length=100)
+
+
 class Task(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     due: date | None = None
     done: bool = False
+    priority: Literal["low", "normal", "high"] | None = None
+
+
+class ReviewSettings(BaseModel):
+    days: tuple[int, int, int]
 
 
 def password_hash(password, salt):
@@ -258,7 +271,23 @@ def library(request: Request):
         books = conn.execute("SELECT * FROM books WHERE owner=? ORDER BY pinned DESC,id DESC", (owner,))
         items = conn.execute(f"SELECT {ITEM_COLUMNS} FROM items WHERE owner=? ORDER BY created DESC,id DESC", (owner,))
         tasks = conn.execute("SELECT * FROM tasks WHERE owner=? ORDER BY done,due,id DESC", (owner,))
-        return {"user": user, "books": list(map(dict, books)), "items": list(map(dict, items)), "tasks": list(map(dict, tasks))}
+        return {"user": user, "books": list(map(dict, books)), "items": list(map(dict, items)),
+                "tasks": list(map(dict, tasks)), "review_days": review_days(conn,owner)}
+
+
+def review_days(conn, owner):
+    raw = conn.execute("SELECT review_days FROM users WHERE id=?", (owner,)).fetchone()[0]
+    return tuple(map(int, raw.split(",")))
+
+
+@app.put("/api/settings/review", status_code=204)
+def set_review_days(body: ReviewSettings, request: Request):
+    first, second, third = body.days
+    if not 1 <= first < second < third <= 365:
+        raise HTTPException(422, "Choose three increasing day offsets from 1 to 365.")
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        conn.execute("UPDATE users SET review_days=? WHERE id=?", (",".join(map(str,body.days)), owner))
 
 
 def book_values(book):
@@ -410,7 +439,7 @@ def capture(body: Capture, request: Request):
                                   created,review_at,mime,attachment,job,file_hash)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
             (owner,body.book,body.kind,title,url,platform,content,provenance,extractive(content),
-             ", ".join(ai.suggested_tags(content)),now,now + DAY,mime,data,job,file_hash),
+             ", ".join(ai.suggested_tags(content)),now,now + review_days(conn,owner)[0] * DAY,mime,data,job,file_hash),
         )
         if cursor.rowcount == 0:
             duplicate = conn.execute(
@@ -589,7 +618,7 @@ def review(identifier: int, action: str, request: Request):
             conn.execute("UPDATE items SET review_at=? WHERE id=? AND owner=?", (int(time.time()) + DAY, identifier, owner))
         else:
             step = min(3, step + 1)
-            offset = (1, 3, 7, 7)[step]
+            offset = review_days(conn,owner)[min(step,2)]
             conn.execute("UPDATE items SET review_step=?,review_at=? WHERE id=? AND owner=?",
                          (step, max(row["created"] + offset * DAY, int(time.time()) + DAY), identifier, owner))
 
@@ -650,6 +679,28 @@ def semantic_search(body: Question, request: Request):
     return {"ids": [row["id"] for row in ai.rank(db, owner, body.question, items)]}
 
 
+@app.get("/api/inbox/suggestions")
+def inbox_suggestions(request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        books = [dict(row) for row in conn.execute(
+            "SELECT id,title,description FROM books WHERE owner=? AND archived=0 ORDER BY id", (owner,)
+        )]
+        inbox = conn.execute(
+            "SELECT id,title,content,tags FROM items WHERE owner=? AND book IS NULL ORDER BY id DESC LIMIT 100", (owner,)
+        ).fetchall()
+    book_vectors = [(book,ai.features(book["title"] + " " + book["description"])) for book in books]
+    suggestions = {}
+    for item in inbox:
+        if not book_vectors:
+            break
+        vector = ai.features(item["title"]+" "+item["tags"]+" "+item["content"][:2500])
+        book, score = max(((book,ai.cosine(vector,features)) for book,features in book_vectors), key=lambda pair:pair[1])
+        if score >= 0.18:
+            suggestions[item["id"]] = {"id":book["id"],"title":book["title"]}
+    return {"suggestions":suggestions}
+
+
 @app.post("/api/items/{identifier}/insights")
 def item_insights(identifier: int, request: Request):
     with db() as conn:
@@ -694,11 +745,71 @@ def book_brief(identifier: int, request: Request):
             "recent":[{"id":row["id"],"title":row["title"]} for row in items[:4]]}
 
 
+def study_cards(conn, owner, book):
+    owned(conn, "books", owner, book)
+    selected = conn.execute(
+        """SELECT id,kind,title,content FROM items
+           WHERE owner=? AND book=? AND content<>'' ORDER BY id DESC LIMIT 24""",(owner,book)
+    ).fetchall()
+    sources = []
+    for item in selected:
+        source = {"id":item["id"], "title":item["title"]}
+        if item["kind"] == "pdf":
+            pages = conn.execute("SELECT page,text FROM pdf_pages WHERE item_id=? ORDER BY page LIMIT 12",
+                                 (item["id"],)).fetchall()
+            sources.extend({**source,"page":row["page"],"text":row["text"]} for row in pages)
+        else:
+            sources.append({**source,"text":item["content"]})
+    return study.questions(sources)
+
+
+@app.get("/api/books/{identifier}/study")
+def get_study(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        cards = study_cards(conn, owner, identifier)
+        progress = {row["question"]:dict(row) for row in conn.execute(
+            "SELECT question,attempts,correct,reviews FROM study_progress WHERE owner=? AND book=?", (owner,identifier)
+        )}
+    return {"mode":"extractive","cards":[{
+        "id":card["id"], "prompt":card["prompt"], "options":card["options"],
+        "progress":progress.get(card["id"], {"attempts":0,"correct":0,"reviews":0}),
+    } for card in cards]}
+
+
+@app.post("/api/books/{identifier}/study")
+def grade_study(identifier: int, body: StudyResponse, request: Request):
+    if body.mode not in {"quiz","flashcard"}:
+        raise HTTPException(422,"Choose quiz or flashcard mode.")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        owner = account(conn, request)["id"]
+        card = next((card for card in study_cards(conn,owner,identifier) if card["id"] == body.question),None)
+        if card is None:
+            raise HTTPException(404,"This card is no longer available. Reopen study practice.")
+        quiz = body.mode == "quiz"
+        if quiz and body.answer not in card["options"]:
+            raise HTTPException(422,"Choose one of the available answers.")
+        correct = body.answer == card["answer"] if quiz else None
+        conn.execute(
+            """INSERT INTO study_progress(book,owner,question,attempts,correct,reviews) VALUES(?,?,?,?,?,?)
+               ON CONFLICT(owner,book,question) DO UPDATE SET attempts=attempts+excluded.attempts,
+               correct=correct+excluded.correct,reviews=reviews+excluded.reviews""",
+            (identifier,owner,card["id"],int(quiz),int(bool(correct)),int(not quiz)),
+        )
+        progress = conn.execute(
+            "SELECT attempts,correct,reviews FROM study_progress WHERE owner=? AND book=? AND question=?",
+            (owner,identifier,card["id"]),
+        ).fetchone()
+    return {"answer":card["answer"],"correct":correct,"citation":card["citation"],"progress":dict(progress)}
+
+
 @app.post("/api/tasks", status_code=201)
 def create_task(body: Task, request: Request):
     with db() as conn:
-        identifier = conn.execute("INSERT INTO tasks(owner,title,due,done) VALUES(?,?,?,?)",
-                                  (account(conn, request)["id"], body.title.strip(), body.due.isoformat() if body.due else "", body.done)).lastrowid
+        identifier = conn.execute("INSERT INTO tasks(owner,title,due,done,priority) VALUES(?,?,?,?,?)",
+                                  (account(conn, request)["id"], body.title.strip(), body.due.isoformat() if body.due else "",
+                                   body.done,body.priority or "normal")).lastrowid
         return {"id": identifier}
 
 
@@ -707,8 +818,8 @@ def edit_task(identifier: int, body: Task, request: Request):
     with db() as conn:
         owner = account(conn, request)["id"]
         owned(conn, "tasks", owner, identifier)
-        conn.execute("UPDATE tasks SET title=?,due=?,done=? WHERE id=? AND owner=?",
-                     (body.title.strip(), body.due.isoformat() if body.due else "", body.done, identifier, owner))
+        conn.execute("UPDATE tasks SET title=?,due=?,done=?,priority=COALESCE(?,priority) WHERE id=? AND owner=?",
+                     (body.title.strip(), body.due.isoformat() if body.due else "", body.done,body.priority,identifier,owner))
 
 
 @app.delete("/api/tasks/{identifier}", status_code=204)
