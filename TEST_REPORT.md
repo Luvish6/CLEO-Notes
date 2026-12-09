@@ -38,3 +38,9 @@ All 24 API tests and the Next.js build passed. The API tests covered receipt rep
 Edge exercised the four queue states, offline mobile refresh, reconnection, interrupted acknowledgement after a committed save, duplicate prevention, manual correction, and isolation across account switches. The Classic and React regression scenarios also passed, including Travel Books, PDF citations, and study practice.
 
 The unpacked MV3 extension ran in an isolated Edge profile. Tests covered page metadata, explicit selection, editable-field exclusion, book choice, offline storage, lock on sign-out, restarting the browser profile, and syncing to the original account. The mobile capture and popup renders were inspected. Chrome installation steps were documented, but Chrome was not separately exercised.
+
+## Disposable migration rehearsal
+
+- Native PostgreSQL 16.16 imported and reconciled 18 synthetic rows across 11 tables and two SHA-256-verified objects. Checks covered identity mapping, IDs, UTC timestamps, nullable receipt references, and constraints. Two authenticated roles and an anonymous role exercised real PostgreSQL RLS, with fixture Auth identities and object bytes. The rehearsal tested interrupted uploads, repeated import, SQL rollback on a cross-account foreign key, drift refusal, object cleanup and repeated rollback. The cluster was stopped.
+- Full Supabase HTTP Auth, PostgREST, and Storage verification remains pending. Docker and WSL were unavailable. The gateway harness was syntax-checked. Native SQL fixture results do not establish Supabase JWT or Storage HTTP behavior.
+- All 25 SQLite API tests passed, including invalid and expired session rejection and offline sync scope checks. The Next.js build and Edge desktop/mobile regression passed for React, Classic, Travel Books, PDF citations, study, and offline capture. No frontend files reference the server-only migration key variable.

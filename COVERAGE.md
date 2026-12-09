@@ -14,4 +14,4 @@
 | Travel Books | Destinations, cited suggestions with review and rejection, manual places, categories, visits and rating, Leaflet/OSM pins, ordered multiday itineraries | Automatic geocoding and route optimization |
 | Offline and extension | Account-scoped IndexedDB queue with four states, receipt-based synchronization, retry and edit recovery, cached capture page, and Chromium MV3 popup | Offline library browsing, background sync while the app is closed, and extension store publication |
 | v1.1 and extras | Authorized transcripts, scoped recommendations, PDF intelligence, flashcards and source-grounded quizzes with progress | Voice, Claim Check, knowledge graph and link health |
-| Delivery | Local SQLite upgrades, RLS/Storage staging SQL and cutover plan, Windows and container config | Supabase adapter, migration rehearsal and hosted production validation |
+| Delivery | Default SQLite, versioned PostgreSQL schema and RLS, identity mapping, attachment checksums, idempotent import and rollback, and native PostgreSQL rehearsal | Local Supabase Auth/PostgREST/Storage HTTP rehearsal, runtime adapters, and hosted cutover |

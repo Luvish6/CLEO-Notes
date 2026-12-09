@@ -6,13 +6,37 @@ The primary Next.js Pages Router export is mounted at /preview/. The root redire
 
 ## Database
 
-SQLite continues to serve local installs. The startup migration applies numbered migrations within a single immediate transaction. PostgreSQL becomes useful for multiple app processes, hosted backups, and eventually vector indexes. The proposed Supabase migration uses UUIDs from Auth as ownership keys, keeps numeric resource IDs, and defines owner-scoped RLS and private storage. The SQL is a staging migration and has not run against Supabase.
+SQLite remains the default. The importer targets PostgreSQL 15 or later on a **disposable loopback destination**. Use synthetic data. Loopback cannot distinguish a forwarded production connection from a local database, so avoid tunnels. Runtime Auth, Storage, and PostgreSQL adapters are separate cutover work.
 
-1. Rehearse against a disposable Supabase instance before provisioning production. Confirm PostgreSQL 15 or later.
-2. Stop SQLite writes and create a consistent SQLite backup with the backup API. Run integrity and foreign-key checks. Record per-account counts and attachment hashes.
-3. Create and verify destination identities before copying. Build an explicit local ID to Auth UUID mapping with account-owner verification. Require a new hosted sign-in or password enrollment. Exclude local password hashes, sessions, demos and model caches.
-4. Import books, items and tasks in transactions while retaining their IDs. Convert epoch times to UTC timestamps and blank task dates to NULL. Copy objects to the private bucket under the matching UUID. Verify lengths and checksums before recording object keys. Align ID sequences with imported maxima.
-5. Test RLS under anonymous and two different authenticated identities, including a cross-owner book assignment, object read/delete and deletion semantics. A service-role smoke test cannot establish client isolation.
-6. Reconcile counts, hashes and timestamps. Keep the source snapshot read-only until accepted. Rehearse the rollback to the SQLite snapshot before cutover. If writes have started on the new system, reconcile them explicitly before rolling back.
+| SQLite data | PostgreSQL destination |
+| --- | --- |
+| Users | Verified Supabase Auth UUIDs and profiles with names and review settings. SQLite password hashes and sessions are excluded. |
+| Books, items, tasks | Numeric IDs, notes, source URLs, metadata, OCR, priorities, and review state are retained. Epoch values become UTC timestamps and day-only deadlines remain dates. |
+| PDF pages and study progress | Page text, page numbers, item links, question IDs, and study counters stay linked to the original records. |
+| Travel suggestions, places, stops | Evidence, place IDs, coordinates, sources, ratings, day numbers, and stop order stay intact. Owner-aware foreign keys reject cross-account references. |
+| Capture scopes and receipts | Account scopes, capture UUIDs, payload digests, and deleted-item tombstones are retained. The scope-checking function is bound to the authenticated UUID for the future backend adapter. |
+| Attachment and thumbnail blobs | Content-addressed keys begin with the owner UUID in a private bucket. PDFs and images are uploaded without overwriting and checked by SHA-256 after download. |
+| Demo accounts and AI cache | Excluded. |
 
-Keep content under the same-origin API during the cutover. The FastAPI Supabase adapter, object lifecycle cleanup, pgvector dimension/model policy, database migration runner and cutover validation remain implementation work.
+### Rehearsal commands
+
+Install the tooling with `python -m pip install -r requirements-migration.txt`.
+
+- **Native PostgreSQL:** `python tools/rehearse_postgres.py --postgres-bin <postgres-bin-directory>`. This creates a scratch cluster and synthetic source, tests two isolated accounts using real PostgreSQL roles, and shuts down the cluster. It substitutes the identity and private object tables. GoTrue and the Storage HTTP service are outside this test.
+- **Full local Supabase:** Start a fresh local Supabase stack with Docker and expose `link_notes` in the local API schemas. Keep anonymous sign-ins disabled. Set the server-only variables `CLEO_MIGRATION_DSN`, `CLEO_SUPABASE_URL`, `CLEO_SUPABASE_SERVICE_KEY`, `CLEO_SUPABASE_PUBLIC_KEY`, and `CLEO_SUPABASE_JWT_SECRET` from that stack. Use numeric loopback hosts. Run `python tools/rehearse_supabase.py`. It enrolls two synthetic users, tests Auth and gateway access, exercises expired and invalid tokens, verifies private downloads, rehearses failure and rollback, and removes fixture users on success. If it stops partway, preserve logs and discard that disposable stack. This gateway rehearsal is pending. [Supabase local development](https://supabase.com/docs/guides/local-development)
+
+### Identity mapping and repeat runs
+
+For a separately prepared synthetic snapshot, enroll destination users through Supabase Auth. Pass an explicit JSON object such as `{"1":"<verified Auth UUID>","2":"<verified Auth UUID>"}`. Every non-demo SQLite account needs a distinct verified Auth UUID with the same email. The importer reads a SQLite backup under a read-only source connection, checks schema version 008 and integrity, and refuses a destination with existing app rows.
+
+```powershell
+python tools/migrate_sqlite.py import --sqlite <snapshot> --identity-map <mapping.json>
+python tools/migrate_sqlite.py verify --sqlite <snapshot> --identity-map <mapping.json>
+python tools/migrate_sqlite.py rollback --sqlite <snapshot> --identity-map <mapping.json>
+```
+
+The runner records SQL migration checksums and a canonical snapshot fingerprint. It stages private objects before one transaction inserts and reconciles every app row and advances identity sequences. Re-running the same import verifies the committed result or resumes identical staged bytes after interruption. Reports include table counts and the number of checksummed files. Stop application writers during the rehearsal.
+
+### Rollback
+
+Use the same snapshot and identity map. Rollback verifies rows and file hashes, removes imported rows, and then removes the corresponding private objects. The journal makes interrupted cleanup retryable. It refuses drift rather than erasing changed data. The schema and Auth identities remain available for another rehearsal. The SQLite source remains the fallback for the running app. Real Storage lifecycle cleanup and cutover verification remain open.

@@ -362,6 +362,24 @@ class Workflows(unittest.TestCase):
         self.assertEqual((item["kind"],item["content"],item["source_url"]),("note","Keep this excerpt",url))
 
 
+    def test_invalid_and_expired_sessions_cannot_read_or_sync_captures(self):
+        from uuid import uuid4
+        client = Client(self.application)
+        client.call("/api/demo",method="POST",expected=201)
+        scope = client.call("/api/capture-context")["scope"]
+        token = client.cookies[self.backend.COOKIE]
+        payload = {"kind":"note","title":"Offline fixture","content":"Keep queued",
+                   "capture_scope":scope,"capture_id":str(uuid4())}
+        client.cookies[self.backend.COOKIE] = "invalid-local-test-token"
+        client.call("/api/capture-context",expected=401)
+        client.call("/api/items",payload,expected=401)
+        client.cookies[self.backend.COOKIE] = token
+        with self.backend.db() as conn:
+            conn.execute("UPDATE sessions SET expires=0 WHERE token=?",(self.backend.digest(token),))
+        client.call("/api/library",expected=401)
+        client.call("/api/items",payload,expected=401)
+
+
 class MetadataTests(unittest.TestCase):
     def test_rejects_non_public_dns_records(self):
         def record(address):
