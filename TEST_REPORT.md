@@ -23,3 +23,10 @@ All 16 API tests and the Next.js build passed. Browser coverage included the cla
 ## Study and productivity
 
 The Next.js build and all 18 API tests passed. The new tests cover literal study evidence, server grading, private progress, configurable review dates, task priority compatibility, and account-scoped Inbox suggestions. Headless Edge passed Classic and React desktop/mobile smoke tests, plus the private-account workflow, PDF upload/download, page citations in Ask Your Book and flashcards, and saving a review schedule. The updated mobile dashboard was visually inspected.
+
+## Travel Books
+
+Three focused travel tests and all 22 API tests passed. Coverage included additive SQLite migration, Classic-compatible book updates, cited suggestions and stable rejections, coordinate reference validation, cross-account denial, itinerary revision conflicts, ordering, and cascading cleanup.
+
+The Next.js build passed. Edge passed the Classic and React regression suites and the Travel Book workflow on desktop and at 390 px. It exercised creation, scanning and reviewing sources, a rating, map markers and popups, reordering and moving a stop to another day, and persistence after reload. Live checks returned an OpenStreetMap node and a raster tile over HTTPS. Playwright also supports a deterministic tile fixture or a live run via `CLEO_TEST_LIVE_MAP=1`.
+The live Edge run displayed attributed OpenStreetMap tiles and a working pin popup. The desktop cover, live map, and mobile itinerary screenshots were inspected.

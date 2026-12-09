@@ -157,7 +157,7 @@ class Workflows(unittest.TestCase):
             self.backend.initialize()
             with self.backend.db() as conn:
                 self.assertEqual(tuple(conn.execute("SELECT id,title,icon FROM books").fetchone()),(12,"Legacy shelf",""))
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],6)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],7)
 
         a,b = Client(self.application),Client(self.application)
         a.call("/api/demo",method="POST",expected=201)
@@ -275,6 +275,57 @@ class Workflows(unittest.TestCase):
         task = a.call("/api/tasks",{"title":"Confirm schedule","priority":"high"},expected=201)["id"]
         a.call(f"/api/tasks/{task}",{"title":"Confirm schedule","done":True},method="PUT",expected=204)
         self.assertEqual(next(row for row in a.call("/api/library")["tasks"] if row["id"]==task)["priority"],"high")
+
+
+    def test_travel_book_suggestions_pins_and_itinerary(self):
+        a, b = Client(self.application), Client(self.application)
+        for client in (a,b):
+            client.call("/api/demo",method="POST",expected=201)
+        book = a.call("/api/books",{"title":"Spring route","travel_destination":"Kyoto, Japan"},expected=201)["id"]
+        other = a.call("/api/books",{"title":"Other trip","travel_destination":"Osaka"},expected=201)["id"]
+        a.call(f"/api/books/{book}",{"title":"Kyoto route"},method="PUT",expected=204)
+        self.assertEqual(next(row for row in a.call("/api/library")["books"] if row["id"] == book)["travel_destination"],"Kyoto, Japan")
+        base = f"/api/books/{book}/travel"
+        b.call(base,expected=404)
+        b.call(base+"/suggestions",method="POST",expected=404)
+        note=a.call("/api/items",{"book":book,"kind":"note","title":"Ideas","content":"Visit Fushimi Inari Shrine. Stay at Kyoto Hotel."},expected=201)["id"]
+        article=a.call("/api/items",{"book":book,"kind":"link","url":"https://example.test/trip",
+                                   "content":"Explore Nishiki Market."},expected=201)["id"]
+        a.call(base+"/suggestions",method="POST")
+        data=a.call(base)
+        temple=next(row for row in data["suggestions"] if row["name"]=="Fushimi Inari Shrine")
+        hotel=next(row for row in data["suggestions"] if row["name"]=="Kyoto Hotel")
+        market=next(row for row in data["suggestions"] if row["name"]=="Nishiki Market")
+        self.assertEqual((temple["item"],temple["excerpt"]),(note,"Visit Fushimi Inari Shrine."))
+        self.assertEqual((market["item"],market["source_url"]),(article,"https://example.test/trip"))
+        a.call(base+f"/suggestions/{hotel['id']}/reject",method="POST",expected=204)
+        self.assertEqual(a.call(base+"/suggestions",method="POST")["added"],0)
+        marker="https://www.openstreetmap.org/?mlat=34.9671&mlon=135.7727#map=17/34.9671/135.7727"
+        payload={"name":"Fushimi Inari","category":"attractions","suggestion":temple["id"],"map_reference":marker}
+        a.call(base+"/places",payload,expected=422)
+        b.call(base+"/places",{**payload,"confirm_pin":True},expected=404)
+        first=a.call(base+"/places",{**payload,"confirm_pin":True},expected=201)["id"]
+        second=a.call(base+"/places",{"name":"Station","category":"transport"},expected=201)["id"]
+        outside=a.call(f"/api/books/{other}/travel/places",{"name":"Outside","category":"hotels"},expected=201)["id"]
+        state=a.call(base)
+        attached=next(place for place in state["places"] if place["id"]==first)
+        self.assertEqual((attached["coordinate_source"], attached["latitude"], attached["item"]),("confirmed_pin",34.9671,note))
+        self.assertIsNone(next(p for p in state["places"] if p["id"]==second)["latitude"])
+        a.call(base+f"/places/{first}",{"name":"Fushimi Inari","category":"attractions","visited":True,"rating":5,
+                                      "map_reference":attached["map_reference"]},method="PUT",expected=204)
+        edited = next(p for p in a.call(base)["places"] if p["id"]==first)
+        self.assertEqual((edited["visited"],edited["rating"]),(1,5))
+        itinerary=base+"/itinerary"
+        a.call(itinerary,{"revision":state["revision"],"days":[{"day":1,"places":[outside]}]},method="PUT",expected=422)
+        a.call(itinerary,{"revision":state["revision"],"days":[{"day":1,"places":[second,first]},{"day":2,"places":[first]}]},method="PUT",expected=204)
+        a.call(itinerary,{"revision":state["revision"],"days":[]},method="PUT",expected=409)
+        self.assertEqual(a.call(base)["days"],[{"day":1,"places":[second,first]},{"day":2,"places":[first]}])
+        a.call(f"/api/items/{note}",method="DELETE",expected=204)
+        self.assertIsNone(next(p for p in a.call(base)["places"] if p["id"]==first)["item"])
+        a.call(base+f"/places/{first}",method="DELETE",expected=204)
+        self.assertEqual(a.call(base)["days"],[{"day":1,"places":[second]}])
+        a.call(f"/api/books/{book}",method="DELETE",expected=204)
+        a.call(base,expected=404)
 
 
 class MetadataTests(unittest.TestCase):

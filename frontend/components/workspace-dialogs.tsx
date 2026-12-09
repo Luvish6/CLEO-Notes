@@ -38,7 +38,7 @@ function Capture({kind, controls}: {kind: CaptureKind; controls: Controls}) {
       await changed(result.duplicate ? "Already in your library." : "Saved to your library.")
       if (result.duplicate) open({type:"item",id:result.id}); else close()
     }}>
-      <BookSelect books={library.books.filter(book => !book.archived)} value={destination.page === "book" ? destination.id : null}/>
+      <BookSelect books={library.books.filter(book => !book.archived)} value={["book","travel"].includes(destination.page) ? destination.id : null}/>
       {kind === "link" && <label>URL<input name="url" type="url" maxLength={2048} required placeholder="https://…"/></label>}
       <label>Title<input name="title" maxLength={200}/></label>
       {upload && <label>{captureNames[kind]}<input name="attachment" type="file" accept={kind === "pdf" ? "application/pdf,.pdf" : "image/png,image/jpeg,image/webp"} required/></label>}
@@ -51,19 +51,26 @@ function Capture({kind, controls}: {kind: CaptureKind; controls: Controls}) {
 function EditBook({controls, book}: {controls: Controls; book?: Book}) {
   const [title,setTitle] = useState(book?.title || "")
   const [description,setDescription] = useState(book?.description || "")
+  const [travel,setTravel] = useState(!!book?.travel_destination)
+  const [destination,setDestination] = useState(book?.travel_destination || "")
   return <Form text={book ? "Save changes" : "Create book"} submit={async data => {
     const result = await api<Saved>(book ? `books/${book.id}` : "books", book ? "PUT" : "POST",{
-      title,description,color:fields(data,"color"),icon:fields(data,"icon"),pinned:data.has("pinned"),archived:data.has("archived"),
+      title,description,color:fields(data,"color"),icon:fields(data,"icon") || (travel ? "travel" : ""),
+      pinned:data.has("pinned"),archived:data.has("archived"),travel_destination:travel ? destination : undefined,
     })
     await controls.changed("Book saved.")
-    controls.close();controls.go({page:"book",id:book?.id ?? result.id})
+    controls.close();controls.go({page:travel ? "travel" : "book",id:book?.id ?? result.id})
   }} after={book && <button type="button" className="danger" onClick={() => controls.open({type:"delete",resource:"books",id:book.id})}>Delete book</button>}>
     {!book && <label>Starter template<select defaultValue="" onChange={event => {
       const name = event.target.value as keyof typeof templates
       if (name) {setTitle(name);setDescription(templates[name])}
+      if (name === "Japan Trip") {setTravel(true);setDestination("Japan")}
     }}><option value="">Start from scratch</option>{Object.keys(templates).map(name => <option key={name}>{name}</option>)}</select></label>}
     <label>Title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} required/></label>
     <label>Description<textarea value={description} onChange={event => setDescription(event.target.value)} maxLength={500}/></label>
+    {!book?.travel_destination && <label><span><input type="checkbox" checked={travel} onChange={event => setTravel(event.target.checked)}/> Travel Book</span></label>}
+    {travel && <label>Destination<input value={destination} onChange={event => setDestination(event.target.value)}
+      maxLength={160} required placeholder="City, region, or route"/></label>}
     <label>Cover color<select name="color" defaultValue={book?.color || "rose"}>{["rose","blue","mint","sand"].map(color => <option key={color}>{color}</option>)}</select></label>
     <label>Book icon<select name="icon" defaultValue={book?.icon || ""}><option value="">Automatic</option>
       {Object.entries(icons).map(([name,glyph]) => <option value={name} key={name}>{glyph} {name}</option>)}</select></label>

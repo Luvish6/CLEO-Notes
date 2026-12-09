@@ -7,6 +7,7 @@ import { Ask, Browse, Dashboard, ItemList, Tasks, reviewItems } from "./views"
 import type { ReviewAction } from "./views"
 import { WorkspaceDialog } from "./workspace-dialogs"
 import type { Destination, Library, Page, Popup, Task } from "./types"
+import { TravelBook } from "./travel/travel-book"
 
 const navigation: [Page,string,string][] = [
   ["home","⌂","Home"],["books","▤","My Books"],["inbox","↓","Smart Inbox"],["items","▧","All Saved Items"],
@@ -130,8 +131,8 @@ export function Workspace() {
   const book = library.books.find(book => book.id === id)
   const activeBooks = library.books.filter(book => !book.archived)
   const archivedBooks = library.books.filter(book => book.archived)
-  const sectionTitle = page === "book" ? book?.title : page === "settings" ? "Settings" : navigation.find(entry => entry[0] === page)?.[2]
-  const openBook = (id: number) => go({page:"book",id})
+  const sectionTitle = page === "book" || page === "travel" ? book?.title : page === "settings" ? "Settings" : navigation.find(entry => entry[0] === page)?.[2]
+  const openBook = (id: number) => go({page:library.books.find(entry => entry.id === id)?.travel_destination ? "travel" : "book",id})
   const popupKey = popup ? [popup.type,"id" in popup ? popup.id : "",popup.type === "capture" ? popup.kind : ""].join("/") : ""
   return <div className="layout cleo-workspace">
     <aside id="workspace-nav" className={mobile ? "open" : ""}>
@@ -161,6 +162,8 @@ export function Workspace() {
         {!!archivedBooks.length && <><h2 className="cleo-spaced">Archived</h2><Bookshelf books={archivedBooks} items={library.items} open={openBook}/></>}</>}
       {(page === "book" || page === "inbox" || page === "items") && <Browse key={page+"/"+(id||0)} items={browseItems} inbox={page === "inbox"}
         book={page === "book" ? book : undefined} title={sectionTitle || "Book unavailable"} go={go} open={setPopup} focusSearch={focusSearch}/>}
+      {page === "travel" && (book?.travel_destination ? <TravelBook key={book.id} book={book} go={go} open={setPopup}/> :
+        <Empty>This Travel Book is unavailable.</Empty>)}
       {page === "ask" && <Ask key={id || 0} books={library.books} scope={id} open={setPopup}/>}
       {page === "tasks" && <><Heading text="Tasks" main action={<button className="primary" onClick={() => setPopup({type:"task"})}>+ New task</button>}/>
         <Tasks rows={library.tasks} open={setPopup} toggle={toggle}/></>}

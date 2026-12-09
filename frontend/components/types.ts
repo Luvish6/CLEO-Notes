@@ -1,10 +1,10 @@
 export type Color = "rose" | "blue" | "mint" | "sand"
 export type Status = "unread" | "read" | "done"
-export type Page = "home" | "books" | "book" | "inbox" | "items" | "ask" | "tasks" | "review" | "settings"
+export type Page = "home" | "books" | "book" | "travel" | "inbox" | "items" | "ask" | "tasks" | "review" | "settings"
 export type CaptureKind = "link" | "note" | "photo" | "pdf"
 export interface Book {
   id: number; title: string; description: string; icon: string; color: Color
-  pinned: boolean; archived: boolean
+  pinned: boolean; archived: boolean; travel_destination?: string
 }
 export interface Item {
   id: number; book: number | null; title: string; content: string; summary: string

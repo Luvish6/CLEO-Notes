@@ -161,6 +161,101 @@ async function accountWorkflow(browser) {
   } finally { await page.close() }
 }
 
+async function travelWorkflow(browser) {
+  const page = await browser.newPage({viewport:{width:1440,height:1000}})
+  const errors = []
+  const tiles = []
+  const liveMap = process.env.CLEO_TEST_LIVE_MAP === '1'
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => {
+    if (request.url().startsWith('https://tile.openstreetmap.org/')) tiles.push(request.headers().referer)
+  })
+  if (!liveMap) await page.route('https://tile.openstreetmap.org/**', async route => {
+    await route.fulfill({contentType:'image/png',body:Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII=','base64')})
+  })
+  try {
+    await page.goto(base+'/')
+    await page.getByRole('button',{name:'Explore demo library'}).click()
+    await page.getByRole('button',{name:'+ New book',exact:true}).last().click()
+    await page.getByRole('dialog').getByLabel('Title',{exact:true}).fill('Kyoto by foot')
+    await page.getByLabel('Travel Book',{exact:true}).check()
+    await page.getByLabel('Destination',{exact:true}).fill('Kyoto, Japan')
+    await page.getByRole('button',{name:'Create book'}).click()
+    await page.getByRole('heading',{name:'Kyoto by foot'}).waitFor()
+    await page.getByRole('button',{name:'Saved sources',exact:true}).click()
+    await page.getByRole('button',{name:'+ Add item'}).click()
+    await page.getByRole('button',{name:'Note',exact:true}).click()
+    await page.getByRole('dialog').getByLabel('Title',{exact:true}).fill('Kyoto stops')
+    await page.getByRole('dialog').getByLabel('Note',{exact:true}).fill('Visit Fushimi Inari Shrine. Stay at Kyoto Hotel.')
+    await page.getByRole('button',{name:'Save item'}).click()
+    await page.getByRole('button',{name:'Kyoto stops',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Travel planner'}).click()
+    await page.getByRole('button',{name:'Scan saved sources'}).click()
+    await page.getByRole('button',{name:'Reject Kyoto Hotel'}).click()
+    await page.getByRole('button',{name:'Reject Kyoto Hotel'}).waitFor({state:'hidden'})
+    await page.getByRole('button',{name:'Review Fushimi Inari Shrine'}).click()
+    await page.getByLabel('Place name').fill('Fushimi Inari')
+    await page.getByLabel('Personal rating').selectOption('5')
+    await page.getByLabel('OpenStreetMap reference').fill('https://www.openstreetmap.org/?mlat=34.9671&mlon=135.7727')
+    await page.getByRole('checkbox',{name:/checked that the shared marker/}).check()
+    await page.getByRole('button',{name:'Save place'}).click()
+    await page.getByRole('heading',{name:'Fushimi Inari',exact:true}).waitFor()
+    await page.getByText('Attractions · Not visited · 5/5',{exact:true}).waitFor()
+    await page.getByRole('button',{name:'Kyoto stops',exact:true}).click()
+    await page.getByRole('dialog').getByRole('heading',{name:'Kyoto stops',exact:true}).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button',{name:'Add a place'}).click()
+    await page.getByLabel('Place name').fill('Kyoto Station')
+    await page.getByLabel('Place category').selectOption('transport')
+    await page.getByRole('button',{name:'Save place'}).click()
+    await page.getByRole('heading',{name:'Kyoto Station'}).waitFor()
+    if(process.env.LINK_NOTES_SCREENSHOTS)await page.screenshot({path:'data/travel-desktop.png',fullPage:true})
+    await page.getByRole('button',{name:'Map',exact:true}).click()
+    await page.getByRole('region',{name:'Interactive map of saved places'}).waitFor()
+    await page.locator('.leaflet-marker-icon[title="Fushimi Inari"]').waitFor()
+    const list = page.getByRole('list',{name:'Mapped places'})
+    await list.getByRole('button',{name:'Fushimi Inari'}).click()
+    await page.locator('.leaflet-popup-content').getByText('Fushimi Inari').waitFor()
+    assert.ok(tiles.length > 0 && tiles.some(ref => ref === base+'/'))
+    assert.equal(await page.locator('.leaflet-marker-icon').count(),1)
+    if (liveMap) {
+      await page.waitForFunction(() => Array.from(document.querySelectorAll('img.leaflet-tile-loaded'))
+        .some(tile => tile.naturalWidth >= 256 && Number(getComputedStyle(tile).opacity) > 0.95))
+      await page.evaluate(() => window.scrollTo(0,0))
+      if(process.env.LINK_NOTES_SCREENSHOTS)await page.screenshot({path:'data/travel-map.png',fullPage:true})
+    }
+    await page.getByRole('button',{name:'Itinerary',exact:true}).click()
+    await page.getByLabel('Itinerary place').selectOption({label:'Fushimi Inari'})
+    await page.getByRole('button',{name:'Add stop'}).click()
+    await page.getByRole('button',{name:'Move Fushimi Inari down'}).waitFor()
+    await page.getByLabel('Itinerary place').selectOption({label:'Kyoto Station'})
+    await page.getByRole('button',{name:'Add stop'}).click()
+    await page.getByRole('button',{name:'Move Kyoto Station up'}).click()
+    const stops = page.getByRole('region',{name:'Day 1 itinerary'}).getByRole('listitem')
+    await stops.first().getByText('Kyoto Station').waitFor()
+    await page.getByLabel('Itinerary day').selectOption('2')
+    await page.getByRole('button',{name:'Move Fushimi Inari to day 2'}).click()
+    await page.getByRole('region',{name:'Day 2 itinerary'}).getByText('Fushimi Inari',{exact:true}).waitFor()
+    await page.setViewportSize({width:390,height:844})
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    if(process.env.LINK_NOTES_SCREENSHOTS)await page.screenshot({path:'data/travel-mobile.png',fullPage:true})
+    await page.reload()
+    await page.getByRole('button',{name:'Toggle navigation'}).click()
+    await page.getByRole('button',{name:'Kyoto by foot',exact:true}).click()
+    await page.getByRole('button',{name:'Itinerary',exact:true}).click()
+    await page.getByRole('region',{name:'Day 1 itinerary'}).getByRole('listitem').first().getByText('Kyoto Station').waitFor()
+    await page.getByRole('region',{name:'Day 2 itinerary'}).getByText('Fushimi Inari',{exact:true}).waitFor()
+    await page.getByRole('button',{name:'Map',exact:true}).click()
+    await page.getByRole('list',{name:'Mapped places'}).getByRole('button',{name:'Fushimi Inari'}).click()
+    await page.locator('.leaflet-popup-content').getByText('Fushimi Inari').waitFor()
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    assert.deepEqual(errors,[])
+    console.log('Travel Book passed: source citation, review and rejection, manual entry, Leaflet pin, itinerary reorder and mobile persistence.')
+  } finally {await page.close()}
+}
+
 async function main(){
   const browser = await chromium.launch({executablePath:process.env.LINK_NOTES_BROWSER || undefined})
   try{
@@ -168,6 +263,7 @@ async function main(){
     if(process.env.LINK_NOTES_TEST_PREVIEW==='1'){
       await workflow(browser,'/','preview')
       await accountWorkflow(browser)
+      await travelWorkflow(browser)
     }
   }finally{
     await browser.close()

@@ -1,0 +1,61 @@
+.travel-workspace {display:grid;gap:1.25rem}
+.travel-cover {
+  position:relative;isolation:isolate;overflow:hidden;min-height:14rem;height:auto;
+  display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;
+  padding:clamp(1.35rem,4vw,3.25rem);gap:1rem;border:0;border-radius:10px;
+  background:#234646;color:#fff8e7;
+}
+.travel-cover-blue {background:#264758}
+.travel-cover-rose {background:#5a3d45}
+.travel-cover-sand {background:#544732}
+.travel-cover::before,.travel-cover::after {
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+  width:33rem;height:23rem;right:-7rem;top:-5rem;
+  border-radius:48% 41% 48% 38%;transform:rotate(-27deg);
+  border:1px solid #f7ecd052;
+  box-shadow:0 0 0 14px #f7ecd017,0 0 0 30px #f7ecd012,0 0 0 48px #f7ecd00d,0 0 0 68px #f7ecd009;
+}
+.travel-cover::after {right:-14rem;top:2rem;width:30rem;height:20rem;opacity:.5}
+.travel-cover-copy {max-width:42rem;min-width:0;overflow-wrap:anywhere}
+.travel-cover h1 {font-size:clamp(2.35rem,5vw,4.6rem);line-height:1.02;color:inherit;margin:.35rem 0 .7rem}
+.travel-cover-label {font-size:.84rem;color:#e5e7d4}
+.travel-destination {font-family:Cambria,Georgia,serif;font-size:clamp(1.2rem,3vw,1.75rem)}
+.travel-cover-description {max-width:58ch;margin-top:.6rem;line-height:1.5;color:#fff4df}
+.travel-cover-actions button {background:#fff8e7;color:#243b36;border-color:#fff8e7}
+.travel-nav {display:flex;flex-wrap:wrap;gap:.25rem;border-bottom:1px solid var(--line)}
+.travel-nav button {background:transparent;border:0;border-radius:0;padding:.8rem 1rem;border-bottom:3px solid transparent}
+.travel-nav button[aria-current="page"] {border-bottom-color:currentColor;font-weight:700}
+.travel-places-panel {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:1.25rem}
+.travel-places-panel .head {flex-wrap:wrap;gap:.55rem;margin:0}
+.travel-filter select {margin-inline-start:.35rem}
+.travel-place,.travel-suggestion,.travel-day-builder {display:grid;gap:.65rem;overflow-wrap:anywhere}
+.travel-place h3,.travel-suggestion h3 {font-family:Cambria,Georgia,serif;font-size:1.35rem;margin:.2rem 0}
+.travel-citation {border-inline-start:2px solid var(--line);padding:.5rem 0 .15rem .7rem}
+.travel-citation blockquote {margin:0 0 .55rem;max-width:65ch;color:var(--muted);line-height:1.5}
+.travel-feedback {margin:0;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.travel-map {height:clamp(20rem,55vh,34rem);background:#dce8df;border:1px solid var(--line);border-radius:9px;isolation:isolate;z-index:0}
+.travel-map-list {list-style:none;display:flex;flex-wrap:wrap;gap:.7rem 1.2rem;margin:0;padding:0}
+.travel-map-list li {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.travel-marker {border:2px solid #fff;border-radius:50%;background:#263e46;box-shadow:0 0 0 2px #161e23}
+.travel-marker-restaurants {background:#91392f}
+.travel-marker-hotels {background:#574087}
+.travel-marker-activities {background:#366623}
+.travel-marker-transport {background:#155374}
+.travel-day {display:grid;grid-template-columns:6rem minmax(0,1fr);border-top:1px solid var(--line);padding:.85rem 0;gap:.85rem}
+.travel-day h3 {font-family:Cambria,Georgia,serif;font-weight:400;font-size:1.15rem}
+.travel-day h3 span {font-size:1.7rem;margin-inline-start:.2rem}
+.travel-day ol {margin:0;padding-inline-start:1.5rem}
+.travel-day li {padding:.45rem 0 .55rem .25rem;border-bottom:1px solid var(--line)}
+.travel-day li > .actions {margin-top:.4rem}
+.travel-day li small {display:block;color:var(--muted)}
+.travel-day-builder .form {display:grid;grid-template-columns:minmax(6rem,.35fr) minmax(0,1fr) auto;align-items:end}
+.travel-day-builder .form-error {grid-column:1/-1}
+.travel-shelf-cover {background-image:repeating-linear-gradient(125deg,transparent,transparent 9px,#27373219 10px,transparent 11px)}
+.travel-shelf-destination {white-space:normal;overflow-wrap:anywhere}
+@media(max-width:720px) {
+  .travel-places-panel {grid-template-columns:1fr}
+  .travel-cover {min-height:12rem;top:auto}
+  .travel-cover::before,.travel-cover::after {opacity:.5}
+  .travel-day {grid-template-columns:1fr;gap:.35rem}
+  .travel-day-builder .form {grid-template-columns:1fr}
+}

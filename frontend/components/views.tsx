@@ -68,7 +68,8 @@ export function Dashboard({library, go, open, save, toggle}: {
     <div className="stats">{stats.map(([label,total]) => <div key={label}><strong>{total}</strong><small>{label}</small></div>)}</div>
     <div className="dashboard"><div className="stack">
       <section><Heading text="Your books" action={<button onClick={() => open({type:"book"})}>+ New book</button>}/>
-        {active.length ? <Bookshelf books={active.slice(0,4)} items={items} open={id => go({page:"book",id})}/> :
+        {active.length ? <Bookshelf books={active.slice(0,4)} items={items}
+          open={id => go({page:active.find(book => book.id === id)?.travel_destination ? "travel" : "book",id})}/> :
           <Empty>Create a book for the sources you want to keep together.</Empty>}</section>
       <section><Heading text="Recent saves" action={<button onClick={() => go({page:"items"})}>View all</button>}/>
         <ItemList items={items.slice(0,5)} open={open} empty="Saved links, notes and photos will appear here."/></section>
@@ -140,6 +141,7 @@ export function Browse({items, book, title, inbox, go, open, focusSearch}: {
     <button className="primary" onClick={() => open({type:"capture",kind:"link"})}>+ Add item</button>}/>
     <p className="muted">{book?.description || (inbox ? "Saves waiting to find a book." : "Browse your saved sources.")}</p>
     {book && <div className="toolbar">
+      {book.travel_destination && <button onClick={() => go({page:"travel",id:book.id})}>Travel planner</button>}
       <button className="primary" onClick={() => open({type:"capture",kind:"link"})}>+ Add item</button>
       <button onClick={() => open({type:"brief",id:book.id})}>Book Brief</button>
       <button onClick={() => open({type:"study",id:book.id})}>Study practice</button>

@@ -15,6 +15,7 @@ import intelligence as ai
 import documents
 import study
 import source_import
+import travel
 from runtime import RateLimit, lifespan_for, metadata_worker
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -78,12 +79,15 @@ async def same_origin(request, call_next):
     path = request.url.path
     expensive = path in {"/api/login", "/api/register", "/api/demo", "/api/ask", "/api/items", "/api/search"}
     item_request = path.startswith("/api/items/") and path.endswith(("/insights", "/import-source", "/ocr"))
-    if request.method == "POST" and (expensive or item_request):
+    travel_write = path.startswith("/api/books/") and "/travel/" in path and request.method in {"POST", "PUT"}
+    if (request.method == "POST" and (expensive or item_request)) or travel_write:
         client = request.client.host if request.client else "unknown"
         limit = 8 if request.url.path in {"/api/login", "/api/register", "/api/demo"} else 40
         bucket = path.rsplit("/", 1)[-1] if item_request else path
         if bucket in {"import-source", "ocr"}:
             limit = 6
+        if travel_write:
+            bucket, limit = "travel-write", 30
         if not rate.allow((client, bucket), limit):
             return Response('{"detail":"Too many requests. Try again shortly."}', status_code=429, media_type="application/json")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
@@ -99,8 +103,10 @@ async def same_origin(request, call_next):
             return Response(status_code=413)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+    map_page = path in {"/preview", "/preview/", "/preview/index.html"}
+    response.headers["Referrer-Policy"] = "strict-origin" if map_page else "no-referrer"
+    tiles = " https://tile.openstreetmap.org" if map_page else ""
+    response.headers["Content-Security-Policy"] = f"default-src 'self'; img-src 'self' data:{tiles}; style-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -136,6 +142,7 @@ class Book(BaseModel):
     pinned: bool = False
     archived: bool = False
     icon: str | None = None
+    travel_destination: str | None = Field(default=None, min_length=1, max_length=160)
 
 
 class Capture(BaseModel):
@@ -295,13 +302,17 @@ def book_values(book):
         raise HTTPException(422, "Choose a color and enter a book title.")
     if book.icon not in {None, "", "pages", "travel", "ideas", "nature", "recipes", "study", "favorites"}:
         raise HTTPException(422, "Choose a supported book icon.")
-    return book.title.strip(), book.description.strip(), book.color, book.pinned, book.archived, book.icon
+    destination = book.travel_destination.strip() if book.travel_destination is not None else None
+    if destination == "":
+        raise HTTPException(422, "Enter a destination for this Travel Book.")
+    return book.title.strip(), book.description.strip(), book.color, book.pinned, book.archived, book.icon, destination
 
 
 @app.post("/api/books", status_code=201)
 def create_book(body: Book, request: Request):
     with db() as conn:
-        return {"id": conn.execute("INSERT INTO books(title,description,color,pinned,archived,icon,owner) VALUES(?,?,?,?,?,COALESCE(?,''),?)",
+        return {"id": conn.execute("""INSERT INTO books(title,description,color,pinned,archived,icon,travel_destination,owner)
+                                     VALUES(?,?,?,?,?,COALESCE(?,''),COALESCE(?,''),?)""",
                                   (*book_values(body), account(conn, request)["id"])).lastrowid}
 
 
@@ -310,7 +321,8 @@ def edit_book(identifier: int, body: Book, request: Request):
     with db() as conn:
         owner = account(conn, request)["id"]
         owned(conn, "books", owner, identifier)
-        conn.execute("UPDATE books SET title=?,description=?,color=?,pinned=?,archived=?,icon=COALESCE(?,icon) WHERE id=? AND owner=?",
+        conn.execute("""UPDATE books SET title=?,description=?,color=?,pinned=?,archived=?,
+                        icon=COALESCE(?,icon),travel_destination=COALESCE(?,travel_destination) WHERE id=? AND owner=?""",
                      (*book_values(body), identifier, owner))
 
 
@@ -321,6 +333,9 @@ def delete_book(identifier: int, request: Request):
         owned(conn, "books", owner, identifier)
         conn.execute("UPDATE items SET book=NULL WHERE book=? AND owner=?", (identifier, owner))
         conn.execute("DELETE FROM books WHERE id=? AND owner=?", (identifier, owner))
+
+
+app.include_router(travel.router(db, account))
 
 
 def normalized_url(value):

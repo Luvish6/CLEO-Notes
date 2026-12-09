@@ -46,6 +46,14 @@ For screenshot OCR, install Tesseract with English language data and put it on P
 
 Open a book and select **Study practice** for fill-in-the-blank quizzes and flashcards based on saved passages, with source explanations and progress. Quiz questions appear when the book has enough text to generate choices. Daily Focus shows open tasks that are due or high priority. Settings can change future review intervals. An item already scheduled keeps its due date until its next review action.
 
+## Travel Books
+
+Create a book, check **Travel Book**, and enter its destination. Use **Saved sources** to add articles, links or notes, then **Scan saved sources** in the planner. Suggestions quote the saved passage and link to the item and its original URL when available. Review, rename, recategorize or reject them. You can also add places directly, add notes and ratings, and mark visits.
+
+For a map pin, paste an OpenStreetMap node URL or a share link created with a marker and confirm that it points to the place. A plain map viewport does not identify a place. Saved places without a map reference can still appear in the itinerary. The **Map** tab loads live OpenStreetMap tiles on demand. CLEO Notes does not send note text or book titles to the map provider. [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
+
+On **Itinerary**, select a day, add saved places, and use the arrow buttons to change visit order. Select a different day to move a stop there. A place can be visited on more than one day. The planner does not estimate travel times or optimize routes.
+
 ## Verification
 
 ```powershell

@@ -24,4 +24,6 @@ Document capture adds private PDF downloads, account-scoped file hashes, searcha
 
 Study practice adds extractive multiple-choice and flashcard flows with cited evidence and private progress. Daily Focus, editable task priorities, review intervals and direct Smart Inbox book suggestions extend local productivity.
 
-Resume with travel books. Start with account-owned saved locations, reviewable extraction suggestions and manual correction. Then implement map and itinerary flows using verified saved coordinates. Run browser QA before moving to offline capture, the extension and the disposable Supabase rehearsal.
+Travel Books adds a destination workspace, source-cited place suggestions, manual entry and corrections, private places, OpenStreetMap-backed Leaflet mapping, ratings and visited status, and an itinerary with persisted day and stop order. OpenStreetMap node links supply provider-verified coordinates. User-checked marker links are labeled separately. The planner never guesses coordinates.
+
+The Travel Books milestone ends here. Resume with offline capture and the browser extension when requested, then rehearse the Supabase migration on a disposable instance. Before scaling Travel Books, review tile hosting and database limits.
