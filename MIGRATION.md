@@ -6,7 +6,7 @@ The primary Next.js Pages Router export is mounted at /preview/. The root redire
 
 ## Database
 
-SQLite remains the default. The importer targets PostgreSQL 15 or later on a **disposable loopback destination**. Use synthetic data. Loopback cannot distinguish a forwarded production connection from a local database, so avoid tunnels. Runtime Auth, Storage, and PostgreSQL adapters are separate cutover work.
+SQLite remains the default. The standalone importer targets PostgreSQL 15 or later on a **disposable loopback destination**. Use synthetic data. Loopback cannot distinguish a forwarded production connection from a local database, so avoid tunnels. The HTTP rehearsal has an explicit hosted mode for a fresh disposable project. Runtime Auth, Storage, and PostgreSQL adapters are separate cutover work.
 
 | SQLite data | PostgreSQL destination |
 | --- | --- |
@@ -26,6 +26,28 @@ Install the tooling with `python -m pip install -r requirements-migration.txt`.
 - **Full local Supabase:** Start a fresh local Supabase stack with Docker and expose `link_notes` in the local API schemas. Keep anonymous sign-ins disabled. Set the server-only variables `CLEO_MIGRATION_DSN`, `CLEO_SUPABASE_URL`, `CLEO_SUPABASE_SERVICE_KEY`, `CLEO_SUPABASE_PUBLIC_KEY`, and `CLEO_SUPABASE_JWT_SECRET` from that stack. Use numeric loopback hosts. Run `python tools/rehearse_supabase.py`. It enrolls two synthetic users, tests Auth and gateway access, exercises expired and invalid tokens, verifies private downloads, rehearses failure and rollback, and removes fixture users on success. If it stops partway, preserve logs and discard that disposable stack. This gateway rehearsal is pending. [Supabase local development](https://supabase.com/docs/guides/local-development)
 
 The 2026-12-09 preflight found no usable local container runtime or configured disposable stack. WSL reported that it was uninstalled and the local gateway port was closed. Supabase documents Windows container runtimes and limits the experimental native runtime to supported Linux and Apple silicon macOS hosts. Use a fresh local stack and supply its legacy anon and service-role JWTs and shared signing secret for the harness's HS256 expiry check. Keep the service-role JWT and signing secret in the tooling process. [Local runtimes](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes) · [JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys)
+
+### Hosted disposable rehearsal
+
+Keep the project empty and use only the disposable project's values. Fill in the gitignored `.env.rehearsal` in the repository root. Enter one literal, unquoted value per line.
+
+| Field | Where to find the value |
+| --- | --- |
+| `CLEO_MIGRATION_DSN` | **Connect → Session pooler → URI**. Paste the full URI and replace `[YOUR-PASSWORD]` with the URL-encoded database password. The URI must use port `5432` and user `postgres.<project-ref>`. |
+| `CLEO_SUPABASE_URL` | Copy the project URL in the **Connect** dialog. Use `https://<project-ref>.supabase.co` with no API path. |
+| `CLEO_SUPABASE_PUBLIC_KEY` | **Project Settings → API Keys → Publishable key**, beginning with `sb_publishable_`. |
+| `CLEO_SUPABASE_SERVICE_KEY` | **Project Settings → API Keys → Secret keys**, beginning with `sb_secret_`. |
+| `CLEO_SUPABASE_DB_CA` | **Database Settings → SSL Configuration**. Download the Supabase root certificate and save it as `data/supabase-rehearsal-ca.crt`, or enter its file path. |
+
+Use the same project reference as the URL and Session pooler username. This command validates the file locally without contacting Supabase.
+
+```powershell
+python tools/rehearse_supabase.py --hosted-project-ref <project-ref> --check-config
+```
+
+After explicit approval, run the same command without `--check-config` in an interactive terminal. Verify the Data API is enabled and anonymous sign-ins are disabled on the disposable project. If prompted after schema creation, add `link_notes` to **Data API → Settings → Exposed schemas**, save, and continue. Existing grants and RLS remain in effect. Hosted mode uses actual Supabase Auth access tokens. The expiry check waits for the first token to expire, which can take about an hour with the default settings. The disposable project's **Auth → Sessions** JWT expiry can be set to five minutes for a shorter run.
+
+The run creates synthetic accounts and rows and uploads fixture attachments. A successful rollback removes fixture rows, objects and Auth users. The rehearsal schema, private bucket and journal remain, so a second full run requires a fresh project. On failure, keep the project isolated while inspecting the failed phase. [Session pooler and CA](https://supabase.com/docs/guides/database/psql) · [API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Custom schemas](https://supabase.com/docs/guides/api/using-custom-schemas) · [Auth sessions](https://supabase.com/docs/guides/auth/sessions)
 
 ### Identity mapping and repeat runs
 

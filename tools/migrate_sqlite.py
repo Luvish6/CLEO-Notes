@@ -6,13 +6,14 @@ import json
 import os
 import re
 import sqlite3
+import ssl
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 from uuid import UUID
 
 import psycopg
@@ -155,19 +156,26 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class SupabaseStorage:
-    def __init__(self,url,key):
+    def __init__(self,url,key,*,hosted_project_ref=None):
         parsed = urlsplit(url)
-        if parsed.scheme not in {"http","https"} or not loopback(parsed.hostname or "") or parsed.username is not None or parsed.path not in {"","/"} or parsed.query or parsed.fragment:
+        if hosted_project_ref is not None:
+            if not re.fullmatch(r"[a-z0-9]{20}",hosted_project_ref) or url.rstrip("/") != f"https://{hosted_project_ref}.supabase.co" or parsed.path not in {"","/"}:
+                raise ValueError("Use the exact HTTPS project origin for the approved project reference.")
+            if not re.fullmatch(r"sb_secret_[A-Za-z0-9_-]+",key):
+                raise ValueError("CLEO_SUPABASE_SERVICE_KEY must be a current Supabase secret key.")
+        elif parsed.scheme not in {"http","https"} or not loopback(parsed.hostname or "") or parsed.username is not None or parsed.path not in {"","/"} or parsed.query or parsed.fragment:
             raise ValueError("The Storage gateway must be an explicit loopback origin.")
         if not key:
             raise ValueError("Supply the local service-role key through the environment.")
         self.url = url.rstrip("/")+"/storage/v1/object"
-        self.key = key
-        self.opener = build_opener(ProxyHandler({}),NoRedirect())
+        self.admin_headers = {"apikey":key}
+        if not key.startswith("sb_secret_"):
+            self.admin_headers["Authorization"] = "Bearer " + key
+        self.opener = build_opener(ProxyHandler({}),NoRedirect(),HTTPSHandler(context=ssl.create_default_context()))
 
     def request(self,method,path,body=None,headers=None):
         request = Request(self.url+path,data=body,method=method,
-                          headers={"apikey":self.key,"Authorization":"Bearer "+self.key,**(headers or {})})
+                          headers={**self.admin_headers,**(headers or {})})
         try:
             with self.opener.open(request,timeout=12) as response:
                 return response.read(5*1024*1024+1)
@@ -180,7 +188,7 @@ class SupabaseStorage:
                     error = {}
                 if issue.code == 404 or str(error.get("statusCode", "")) == "404":
                     return None
-            raise ValueError(f"Local Storage rejected {method} (HTTP {issue.code}).") from None
+            raise ValueError(f"Storage rejected {method} (HTTP {issue.code}).") from None
 
     def get(self,key):
         return self.request("GET","/authenticated/"+BUCKET+"/"+quote(key))

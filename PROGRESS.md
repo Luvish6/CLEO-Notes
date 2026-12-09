@@ -33,3 +33,5 @@ Implemented loopback migration tooling and rehearsed synthetic data against disp
 On 2026-12-09 the HTTP harness passed local preflight after a Windows fixture cleanup fix. The live rehearsal remains blocked until an authorized disposable stack is available. SQLite remains the default.
 
 The 2026-12-09 release review fixed the React account button's accessible name and added a browser regression assertion. TEST_REPORT.md records the local checks and remaining risks. MIGRATION.md tracks release packaging, backup, rollback and the separate Supabase cutover gate.
+
+The existing HTTP harness now has an opt-in hosted mode and an offline credential check. A disposable cloud project is available. Fill in the local credential template and obtain approval before running the rehearsal.

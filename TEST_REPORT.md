@@ -68,3 +68,8 @@ The unpacked MV3 extension ran in an isolated Edge profile. Tests covered page m
 - npm reported zero known vulnerabilities for the frontend lockfile. pip-audit reported zero known vulnerabilities for the resolved runtime and migration requirements. TypeScript passed unused-local and unused-parameter checks. The focused dependency and call-site review found no declared dependency or dead code to remove. npm listed three extraneous packages in the existing node_modules directory outside the direct manifest.
 - The synthetic SQLite backup and restore preserved the snapshot fingerprint, rows and both attachment blobs. The hosted ingress and security configuration, final container artifact and real restore operating procedure remain to be validated. The local Compose port is loopback-bound. Its Dockerfile currently serves Classic because it packages no Next.js export.
 - Local SQLite release checks passed. Public deployment and Supabase cutover remain gated by the checklist in MIGRATION.md. Live Supabase remains blocked on an authorized disposable stack.
+
+## Hosted rehearsal preparation
+
+- Local-only checks passed for the explicit hosted configuration flag, project reference matching, `verify-full` and CA settings, current API key and user JWT headers, and 13 invalid configurations. Both default loopback guards still rejected hosted destinations. The offline check was verified with database and HTTP calls trapped. All 25 SQLite API tests passed.
+- Official Supabase and PostgreSQL references and Context7 were checked. The credential template and CA path are gitignored. The hosted project has not been contacted. Live checks await credentials entered locally and explicit approval.
