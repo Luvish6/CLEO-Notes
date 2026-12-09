@@ -42,3 +42,11 @@ The runner records SQL migration checksums and a canonical snapshot fingerprint.
 ### Rollback
 
 Use the same snapshot and identity map. Rollback verifies rows and file hashes, removes imported rows, and then removes the corresponding private objects. The journal makes interrupted cleanup retryable. It refuses drift rather than erasing changed data. The schema and Auth identities remain available for another rehearsal. The SQLite source remains the fallback for the running app. Real Storage lifecycle cleanup and cutover verification remain open.
+
+## Release checklist
+
+- [ ] **SQLite release candidate.** Build the Next.js export, package it with the same-origin FastAPI app, and smoke-test the exact artifact on staging. The current Dockerfile packages Classic only. Verify the root route, Classic fallback, private PDF responses, and offline recovery in the intended artifact.
+- [ ] **Deployment configuration.** Before public exposure, confirm HTTPS, Secure session cookies, trusted proxy and host configuration, ingress body limits, network egress controls, rate limits, and abuse monitoring. Keep metadata and hosted AI gated. Audit the exact release dependency set and obtain approval before deployment.
+- [ ] **Backup.** Take a consistent SQLite backup before changing app versions. Protect it with restricted access and retention controls. Restore to a separate location, run integrity and foreign-key checks, and compare account counts and attachment hashes. Record the snapshot and recovery time.
+- [ ] **SQLite rollback.** Retain the previous application artifact and verified backup. If health or ownership checks fail, stop writes, preserve a copy of the current database, and determine whether the prior artifact accepts its schema. If a restore is needed, reconcile writes after the backup before reopening traffic.
+- [ ] **Supabase cutover gate.** On a fresh authorized disposable stack, pass the full Auth, PostgREST and private Storage rehearsal, including cross-account denial, retry, reconciliation and rollback. Verify runtime adapters in staging, keep server credentials out of browser assets, and define how to reconcile writes before switching back to SQLite. Obtain separate approval before any production migration.

@@ -128,6 +128,7 @@ export function Workspace() {
   </main>
 
   const {page,id} = destination
+  const accountInitials = library.user.name.slice(0,2).toUpperCase()
   const book = library.books.find(book => book.id === id)
   const activeBooks = library.books.filter(book => !book.archived)
   const archivedBooks = library.books.filter(book => book.archived)
@@ -155,7 +156,7 @@ export function Workspace() {
       <strong className="crumb">{sectionTitle}</strong>
       <div className="actions"><button onClick={search}>⌕ Search</button>
         <button className="primary" onClick={() => setPopup({type:"capture",kind:"link"})}>+ Save</button>
-        <button className="mint" aria-label="Account settings" onClick={() => go({page:"settings"})}>{library.user.name.slice(0,2).toUpperCase()}</button></div>
+        <button className="mint" aria-label={`${accountInitials}, Account settings`} onClick={() => go({page:"settings"})}>{accountInitials}</button></div>
     </header>
     <main className="content" id="main" tabIndex={-1} ref={main}>
       {page === "home" && <Dashboard library={library} go={go} open={setPopup} save={quickSave} toggle={toggle}/>}

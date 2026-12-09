@@ -50,3 +50,21 @@ The unpacked MV3 extension ran in an isolated Edge profile. Tests covered page m
 - Compiled the migration tooling and imported the HTTP harness using the existing workspace dependencies. A synthetic SQLite fixture loaded twice with a stable fingerprint, 18 rows across 11 tables, two account-scoped attachments and matching SHA-256 hashes. Windows initially refused to delete the fixture because the SQLite connection remained open. The fixture builder now closes its connection and the temporary directory cleanup passed on rerun.
 - Non-loopback and hostname-based Storage origins and a non-loopback PostgreSQL DSN were rejected locally. Tracked frontend and static sources had no references to the migration service-role variable. Context7 returned runtime guidance and the official Supabase runtime, JWT, RLS and Storage docs were checked.
 - No Docker, Podman, Rancher Desktop or Supabase CLI was found. WSL reported it was uninstalled, the default loopback gateway port was closed, and no rehearsal configuration was present in the session environment. Live HTTP and security checks remain pending. API, build and browser regressions were deferred at the requested preflight stop.
+
+## 2026-12-09 release-readiness review
+
+### SQLite API and production build
+
+- All 25 API tests passed with the PDF parser installed. Coverage includes invalid and expired sessions, account isolation, private PDF retrieval and page citations, offline replay, deleted-item receipts, and recovery from invalid input. The Next.js production export passed after the accessibility fix.
+
+### Edge, accessibility and recovery
+
+- Headless Edge passed Classic and React at 1440 px and 390 px. Inspected both layouts and checked for horizontal overflow. React also passed registration and account deletion, private PDF upload/download, study, Travel Books, and offline recovery after a committed save lost its response.
+- Isolated Edge MV3 tests passed editable-field exclusion, explicit selection, book choice, sign-out lock, offline queue persistence across a profile restart, and sync to the original account. Manifest and bridge review confirmed loopback host access, an exact app origin/path guard and sender, origin and nonce checks. Queued drafts remain in the local browser profile and depend on its filesystem protections.
+- Axe WCAG 2.0/2.1 A/AA scans found the React account button's accessible-name mismatch at both widths. The verified fix includes the visible initials. All 12 sampled sign-in, dashboard and new-book dialog scans then reported zero violations. Both shells showed loading feedback, surfaced an injected HTTP 503 and recovered when the API returned. Manual screen-reader coverage remains open.
+
+### Dependencies, configuration and recovery gates
+
+- npm reported zero known vulnerabilities for the frontend lockfile. pip-audit reported zero known vulnerabilities for the resolved runtime and migration requirements. TypeScript passed unused-local and unused-parameter checks. The focused dependency and call-site review found no declared dependency or dead code to remove. npm listed three extraneous packages in the existing node_modules directory outside the direct manifest.
+- The synthetic SQLite backup and restore preserved the snapshot fingerprint, rows and both attachment blobs. The hosted ingress and security configuration, final container artifact and real restore operating procedure remain to be validated. The local Compose port is loopback-bound. Its Dockerfile currently serves Classic because it packages no Next.js export.
+- Local SQLite release checks passed. Public deployment and Supabase cutover remain gated by the checklist in MIGRATION.md. Live Supabase remains blocked on an authorized disposable stack.

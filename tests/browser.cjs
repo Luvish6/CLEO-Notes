@@ -137,7 +137,7 @@ async function accountWorkflow(browser) {
       await page.keyboard.press('Escape')
       console.log('React PDF upload, page citation and private download passed.')
     }
-    await page.getByRole('button',{name:'Account settings'}).click()
+    await page.getByRole('button',{name:'CL, Account settings',exact:true}).click()
     await page.getByLabel('Review 1 (days)',{exact:true}).fill('2')
     await page.getByRole('button',{name:'Save schedule'}).click()
     await page.getByText('Review schedule saved.',{exact:true}).waitFor()

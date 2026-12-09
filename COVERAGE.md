@@ -3,7 +3,7 @@
 | Area | Current implementation | Open work |
 | --- | --- | --- |
 | Account | Email/password, private sessions, starter prompts, deletion | Google, verification, recovery, richer profile and onboarding |
-| Frontend | Responsive workspace, covers/icons, thumbnails, keyboard shortcuts, skeletons, themes, primary Next.js React workspace and classic fallback | Broader accessibility audit |
+| Frontend | Responsive Next.js and Classic workspaces with keyboard shortcuts, skeletons and themes. Edge and targeted axe checks cover desktop and mobile entry points. | Screen-reader testing and broader accessibility coverage |
 | Books | Create, edit, archive, pin, list/grid, move items, progress, brief, and travel destination covers | Uploaded cover art and sections |
 | Capture | URL and file deduplication, text/photo/PDF, page-level PDF citations, local screenshot OCR adapter, manual captions/transcripts, public website article/metadata, guarded thumbnails, queue status and retry | More complex sites and CDN thumbnails, live OCR accuracy, scanned PDF OCR/audio |
 | Platforms | YouTube public oEmbed and authorized caption import, Instagram authorized caption, LinkedIn authorized public post | Live credential verification, automatic OAuth enrollment and broader LinkedIn URL forms |

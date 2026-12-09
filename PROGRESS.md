@@ -31,3 +31,5 @@ Offline Capture adds an IndexedDB queue, an offline-ready capture page, account-
 Implemented loopback migration tooling and rehearsed synthetic data against disposable native PostgreSQL 16.16. Two-account RLS, import, reconciliation, retries, and rollback passed. The full Supabase gateway harness is prepared. Run it on a disposable Docker-backed stack next to verify GoTrue, PostgREST, and private Storage over HTTP before designing the runtime cutover.
 
 On 2026-12-09 the HTTP harness passed local preflight after a Windows fixture cleanup fix. The live rehearsal remains blocked until an authorized disposable stack is available. SQLite remains the default.
+
+The 2026-12-09 release review fixed the React account button's accessible name and added a browser regression assertion. TEST_REPORT.md records the local checks and remaining risks. MIGRATION.md tracks release packaging, backup, rollback and the separate Supabase cutover gate.
