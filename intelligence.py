@@ -214,7 +214,8 @@ def analyze(db, owner, item):
 
 def rank(db, owner, query, items, limit=12):
     query_features = features(query)
-    lexical = [(cosine(query_features,features(row["title"] + " " + row["content"] + " " + row["tags"])),row)
+    lexical = [(cosine(query_features,features(row["title"] + " " + row["tags"] + " " +
+                                               (row.get("ocr_text") or row["content"]))),row)
                for row in items]
     # Bound local embedding work, even when a library contains many saves.
     semantic = vector(db,owner,query) if items else None

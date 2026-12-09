@@ -38,6 +38,12 @@ Open [CLEO Notes](http://127.0.0.1:8000/). Build before starting or restart the 
 
 ## Verification
 
+### Documents and screenshots
+
+The React capture dialog accepts PDFs up to 5 MB and 60 pages. CLEO Notes indexes up to 30,000 characters per PDF, deduplicates files per account, and cites the matching PDF page in Ask Your Book. Scanned PDFs may have no extractable text.
+
+For screenshot OCR, install Tesseract with English language data and put it on PATH. Set `LINK_NOTES_TESSERACT` to the executable path if needed. Open a saved screenshot and choose **Extract screenshot text**. OCR runs locally.
+
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 node --check static/app.js

@@ -8,6 +8,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
+from pdf_fixture import sample_pdf
 
 
 def main():
@@ -19,6 +20,9 @@ def main():
         base = f"http://127.0.0.1:{port}"
         env = {**os.environ, "LINK_NOTES_TEST_URL": base,
                "LINK_NOTES_DB": str(Path(temp) / "browser.db"), "LINK_NOTES_METADATA": "0"}
+        fixture = Path(temp) / "field-guide.pdf"
+        fixture.write_bytes(sample_pdf())
+        env["CLEO_TEST_PDF_FIXTURE"] = str(fixture)
         command = [sys.executable, "-m", "uvicorn", "app:app", "--port", str(port), "--log-level", "warning"]
         server = subprocess.Popen(command, cwd=root, env=env)
         try:

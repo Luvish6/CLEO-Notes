@@ -19,3 +19,5 @@ Use TEST_REPORT.md for the latest executed checks. Port the book page and captur
 ## CLEO Notes migration
 
 Baseline bbe9736 was pushed to the empty official repository after staged-file checks. The React migration is on feat/cleo-next-workspace. The root selects the built React workspace and Classic remains available at /classic/. Existing SQLite records and API payloads are preserved. Feature parity and screenshots are tracked in TEST_REPORT.md.
+
+Document capture adds private PDF downloads, account-scoped file hashes, searchable extraction, page citations and an optional Tesseract OCR workflow. Resume with study practice and productivity, then travel, offline capture and the Supabase rehearsal. A live Tesseract installation is still needed for accuracy checks.

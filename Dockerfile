@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /srv/link-notes
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --create-home --uid 10001 app
-COPY app.py metadata.py runtime.py demo.py intelligence.py source_import.py ./
+COPY app.py metadata.py runtime.py demo.py intelligence.py source_import.py documents.py document_worker.py ./
 COPY migrations ./migrations
 COPY static ./static
 RUN mkdir data && chown app data

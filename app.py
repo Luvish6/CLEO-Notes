@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 import intelligence as ai
+import documents
 import source_import
 from runtime import RateLimit, lifespan_for, metadata_worker
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -25,7 +26,7 @@ DATABASE = Path(os.getenv("LINK_NOTES_DB", ROOT / "data/link-notes.sqlite3"))
 COOKIE = "link_notes_session"
 DAY = 86400
 COLORS = ("rose", "blue", "mint", "sand")
-ITEM_COLUMNS = "id,book,kind,title,url,platform,content,provenance,summary,tags,state,favorite,job,created,review_at,review_step,mime,source_url,thumbnail_mime,metadata_description"
+ITEM_COLUMNS = "id,book,kind,title,url,platform,content,provenance,summary,tags,state,favorite,job,created,review_at,review_step,mime,source_url,thumbnail_mime,metadata_description,ocr_text"
 rate = RateLimit()
 app = FastAPI(lifespan=lifespan_for(os.getenv('LINK_NOTES_METADATA') == '1', lambda: metadata_worker(db, extractive)))
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
@@ -74,12 +75,12 @@ initialize()
 async def same_origin(request, call_next):
     path = request.url.path
     expensive = path in {"/api/login", "/api/register", "/api/demo", "/api/ask", "/api/items", "/api/search"}
-    item_request = path.startswith("/api/items/") and path.endswith(("/insights", "/import-source"))
+    item_request = path.startswith("/api/items/") and path.endswith(("/insights", "/import-source", "/ocr"))
     if request.method == "POST" and (expensive or item_request):
         client = request.client.host if request.client else "unknown"
         limit = 8 if request.url.path in {"/api/login", "/api/register", "/api/demo"} else 40
         bucket = path.rsplit("/", 1)[-1] if item_request else path
-        if bucket == "import-source":
+        if bucket in {"import-source", "ocr"}:
             limit = 6
         if not rate.allow((client, bucket), limit):
             return Response('{"detail":"Too many requests. Try again shortly."}', status_code=429, media_type="application/json")
@@ -117,7 +118,7 @@ def classic():
 
 @app.get("/api/capabilities")
 def capabilities():
-    return {"pdf": False}
+    return {"pdf": documents.pdf_available(), "ocr": documents.ocr_engine() is not None}
 
 
 class Credentials(BaseModel):
@@ -348,7 +349,8 @@ def photo_data(value):
 
 @app.post("/api/items", status_code=201)
 def capture(body: Capture, request: Request):
-    url, mime, data = None, None, None
+    url, mime, data, file_hash = None, None, None, None
+    pages = []
     title = body.title.strip()
     content = body.content.strip()
     if body.kind == "link":
@@ -364,22 +366,61 @@ def capture(body: Capture, request: Request):
         mime, data = photo_data(body.attachment)
         platform, provenance = "Photo", "caption" if content else "image only"
         title = title or "Saved photo"
+    elif body.kind == "pdf":
+        if not documents.pdf_available():
+            raise HTTPException(409, "Install the PDF processing dependency to enable uploads.")
+        try:
+            data = documents.pdf_bytes(body.attachment)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        mime, platform, provenance = "application/pdf", "PDF", "PDF text"
+        title = title or "Saved PDF"
     else:
         raise HTTPException(422, "Enter note text or select a supported capture type.")
+
+    if data is not None:
+        file_hash = hashlib.sha256(data).hexdigest()
+        with db() as conn:
+            owner = account(conn, request)["id"]
+            if body.book is not None:
+                owned(conn, "books", owner, body.book)
+            existing = conn.execute(
+                """SELECT id FROM items WHERE owner=? AND
+                   (file_hash=? OR (file_hash IS NULL AND kind=? AND attachment=?))
+                   ORDER BY id LIMIT 1""", (owner,file_hash,body.kind,data)
+            ).fetchone()
+            if existing:
+                return {"id":existing["id"],"duplicate":True}
+        if body.kind == "pdf":
+            try:
+                pages = documents.read_pdf(data)
+            except ValueError as error:
+                raise HTTPException(422,str(error)) from None
+            content = "\n\n".join(page["text"] for page in pages if page["text"])
+            provenance = "pdf text" if content else "pdf without text"
+
     now = int(time.time())
+    job = "queued" if url and os.getenv("LINK_NOTES_METADATA") == "1" and platform in {"Web","YouTube"} else "ready"
     with db() as conn:
         owner = account(conn, request)["id"]
         if body.book is not None:
             owned(conn, "books", owner, body.book)
         cursor = conn.execute(
-            """INSERT INTO items(owner,book,kind,title,url,platform,content,provenance,summary,tags,created,review_at,mime,attachment,job)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,url) DO NOTHING""",
-            (owner, body.book, body.kind, title, url, platform, content, provenance, extractive(content), ", ".join(ai.suggested_tags(content)), now,
-             now + DAY, mime, data, "queued" if url and os.getenv("LINK_NOTES_METADATA") == "1" and platform in {"Web", "YouTube"} else "ready"),
+            """INSERT INTO items(owner,book,kind,title,url,platform,content,provenance,summary,tags,
+                                  created,review_at,mime,attachment,job,file_hash)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+            (owner,body.book,body.kind,title,url,platform,content,provenance,extractive(content),
+             ", ".join(ai.suggested_tags(content)),now,now + DAY,mime,data,job,file_hash),
         )
         if cursor.rowcount == 0:
-            return {"id": conn.execute("SELECT id FROM items WHERE owner=? AND url=?", (owner, url)).fetchone()["id"], "duplicate": True}
-        return {"id": cursor.lastrowid, "duplicate": False}
+            duplicate = conn.execute(
+                "SELECT id FROM items WHERE owner=? AND (url=? OR file_hash=?)",(owner,url,file_hash)
+            ).fetchone()
+            return {"id":duplicate["id"],"duplicate":True}
+        if pages:
+            conn.executemany("INSERT INTO pdf_pages VALUES(?,?,?)",
+                             [(cursor.lastrowid,page["page"],page["text"]) for page in pages if page["text"]])
+        return {"id":cursor.lastrowid,"duplicate":False}
 
 
 @app.patch("/api/items/{identifier}", status_code=204)
@@ -397,13 +438,15 @@ def edit_item(identifier: int, body: ItemEdit, request: Request):
         changes["summary"] = extractive(changes["content"])
     with db() as conn:
         owner = account(conn, request)["id"]
-        stored = conn.execute("SELECT kind,content,provenance FROM items WHERE id=? AND owner=?",
+        stored = conn.execute("SELECT kind,content,provenance,ocr_text FROM items WHERE id=? AND owner=?",
                               (identifier,owner)).fetchone()
         if stored is None:
             raise HTTPException(404, "This item could not be found.")
         if changes.get("book") is not None:
             owned(conn, "books", owner, changes["book"])
         if "content" in changes and changes["content"] != stored["content"]:
+            if stored["kind"] == "pdf" or stored["ocr_text"]:
+                raise HTTPException(422, "Extracted attachment text is read-only.")
             if "provenance" not in changes:
                 changes["provenance"] = {"link":"caption", "note":"note", "photo":"caption"}[stored["kind"]]
             changes["source_url"] = None
@@ -429,7 +472,47 @@ def attachment(identifier: int, request: Request):
                            (identifier, account(conn, request)["id"])).fetchone()
         if not row or not row["attachment"]:
             raise HTTPException(404, "Attachment unavailable.")
-        return Response(row["attachment"], media_type=row["mime"])
+        headers = {"Content-Disposition":'attachment; filename="saved.pdf"'} if row["mime"] == "application/pdf" else {}
+        return Response(row["attachment"], media_type=row["mime"], headers=headers)
+
+
+@app.post("/api/items/{identifier}/ocr",status_code=204)
+def screenshot_ocr(identifier: int, request: Request):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        row = conn.execute(
+            "SELECT kind,content,attachment,ocr_text FROM items WHERE id=? AND owner=?",(identifier,owner)
+        ).fetchone()
+    if not row:
+        raise HTTPException(404,"This item could not be found.")
+    if row["kind"] != "photo" or not row["attachment"]:
+        raise HTTPException(422,"OCR requires a saved screenshot.")
+    if row["ocr_text"]:
+        return
+    engine = documents.ocr_engine()
+    if not engine:
+        raise HTTPException(409,"Install local Tesseract with English language data to use screenshot OCR.")
+    try:
+        text = documents.read_screenshot(row["attachment"],engine)
+    except ValueError as error:
+        raise HTTPException(422,str(error)) from None
+    caption = row["content"].strip()
+    source = "screenshot OCR and caption" if caption else "screenshot OCR"
+    # Keep the whole caption within the existing editable-source size budget.
+    separator = "\n\nManual caption: " if caption else ""
+    snippet = text[:max(0, 30000 - len(caption) - len(separator))]
+    content = snippet + separator + caption if snippet else caption
+    with db() as conn:
+        cursor = conn.execute(
+            """UPDATE items SET ocr_text=?,content=?,summary=?,provenance=?,
+               tags=CASE WHEN tags='' THEN ? ELSE tags END
+               WHERE id=? AND owner=? AND content=? AND ocr_text=''""",
+            (text,content,extractive(content),source,", ".join(ai.suggested_tags(content)),identifier,owner,row["content"]),
+        )
+        if not cursor.rowcount:
+            raise HTTPException(409,"This item changed during OCR. Reload it and try again.")
+        conn.execute("DELETE FROM ai_cache WHERE owner=?",(owner,))
+
 
 
 @app.post("/api/items/{identifier}/import-source", status_code=204)
@@ -528,10 +611,27 @@ def ask(body: Question, request: Request):
     query = ai.features(body.question)
     citations = []
     for row in ai.rank(db, owner, body.question, candidates, 4):
-        passages = ai.excerpts(row["content"])
-        best = max(passages, key=lambda text: ai.cosine(query, ai.features(text)))
-        citations.append({"id":row["id"], "title":row["title"], "excerpt":best[:420],
-                          "provenance":row["provenance"], "url":row["source_url"] or row["url"]})
+        page = None
+        if row["kind"] == "pdf":
+            with db() as conn:
+                sources = conn.execute(
+                    """SELECT p.page,p.text FROM pdf_pages p JOIN items i ON i.id=p.item_id
+                       WHERE p.item_id=? AND i.owner=? ORDER BY p.page""",(row["id"],owner)
+                ).fetchall()
+            passages = [(entry["page"],text) for entry in sources for text in ai.excerpts(entry["text"])]
+            if not passages:
+                continue
+            page,best = max(passages,key=lambda passage:ai.cosine(query,ai.features(passage[1])))
+            if not ai.cosine(query,ai.features(best)):
+                continue
+        else:
+            passages = ai.excerpts(row["content"]) + ai.excerpts(row["ocr_text"])
+            best = max(passages, key=lambda text: ai.cosine(query, ai.features(text)))
+        citation = {"id":row["id"],"title":row["title"],"excerpt":best[:420],
+                    "provenance":row["provenance"],"url":row["source_url"] or row["url"]}
+        if page is not None:
+            citation["page"] = page
+        citations.append(citation)
     result = ai.answer(db, owner, body.question, citations)
     result["message"] = ("Relevant excerpts from your saved sources." if result["citations"] else
                          "There is insufficient saved information to answer this question.")

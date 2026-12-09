@@ -11,7 +11,7 @@ export interface Item {
   platform: string; kind: CaptureKind; provenance: string; state: Status
   favorite: boolean; tags: string; created: number; review_at: number; review_step: number
   url: string | null; source_url: string | null; thumbnail_mime: string | null
-  metadata_description: string; mime: string | null; job: string
+  metadata_description: string; ocr_text?: string; mime: string | null; job: string
 }
 export interface Task { id: number; title: string; due: string; done: boolean }
 export interface Library {
@@ -39,5 +39,6 @@ export const provenance: Record<string,string> = {
   article:"Article text", metadata:"Page metadata only", caption:"Manual caption or description",
   transcript:"User-provided transcript", "authorized transcript":"Authorized YouTube transcript",
   "authorized post":"Authorized LinkedIn post", "authorized caption":"Authorized Instagram caption",
-  note:"Personal note", "pdf text":"PDF text", "screenshot OCR":"Screenshot OCR", "url only":"URL only",
+  note:"Personal note", "pdf text":"PDF text", "pdf without text":"PDF without extractable text", "screenshot OCR":"Screenshot OCR",
+  "screenshot OCR and caption":"Screenshot OCR and manual caption", "url only":"URL only",
 }

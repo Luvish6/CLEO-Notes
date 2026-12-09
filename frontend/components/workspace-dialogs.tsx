@@ -77,11 +77,11 @@ function EditItem({controls,item}: {controls: Controls; item: Item}) {
   const [revision,setRevision] = useState(0)
   const link = safeLink(item.source_url || item.url)
   const authorized = ["Instagram","LinkedIn","YouTube"].includes(item.platform)
-  async function action(retry: boolean) {
+  async function action(kind: "retry" | "refresh" | "ocr") {
     setBusy(true);setMessage("")
     try {
-      if (retry) await api(`items/${item.id}/retry`,"POST")
-      await controls.changed(retry ? "Extraction queued." : "Status refreshed.")
+      if (kind !== "refresh") await api(`items/${item.id}/${kind}`,"POST")
+      await controls.changed(kind === "retry" ? "Extraction queued." : kind === "ocr" ? "Screenshot text extracted." : "Status refreshed.")
       setRevision(previous => previous + 1)
     } catch (issue) { setMessage(issue instanceof Error ? issue.message : "Unable to refresh the source.") }
     finally {setBusy(false)}
@@ -94,19 +94,21 @@ function EditItem({controls,item}: {controls: Controls; item: Item}) {
     {item.kind === "pdf" && <a href={`/api/items/${item.id}/attachment`} download>Download PDF</a>}
     <div className="actions">
       <button onClick={() => controls.open({type:"insights",id:item.id})}>Item insights</button>
+      {item.kind === "photo" && !item.ocr_text && <button disabled={busy} onClick={() => void action("ocr")}>Extract screenshot text</button>}
       {authorized && <button onClick={() => controls.open({type:"import",id:item.id})}>Import authorized source</button>}
-      {item.job !== "ready" && <button disabled={busy} onClick={() => void action(item.job === "failed")}>{item.job === "failed" ? "Retry extraction" : "Refresh status"}</button>}
+      {item.job !== "ready" && <button disabled={busy} onClick={() => void action(item.job === "failed" ? "retry" : "refresh")}>{item.job === "failed" ? "Retry extraction" : "Refresh status"}</button>}
     </div>
     {message && <p className="form-error" role="alert">{message}</p>}
     <Form key={revision} text="Save changes" submit={async data => {
-      const content = item.kind === "pdf" ? item.content : fields(data,"content")
+      const extracted = item.kind === "pdf" || !!item.ocr_text
+      const content = extracted ? item.content : fields(data,"content")
       const summary = fields(data,"summary")
       const update: Record<string,unknown> = {title:fields(data,"title"),tags:fields(data,"tags"),state:fields(data,"state"),
         book:Number(data.get("book")) || null,favorite:data.has("favorite")}
       if (content !== item.content) update.content = content
       if (!data.has("regenerate") && (content === item.content || summary !== item.summary)) update.summary = summary
-      if (data.has("regenerate") && item.kind !== "pdf") update.content = content
-      if (data.has("regenerate") && item.kind === "pdf") update.summary = item.content.split(/(?<=[.!?])\s+/).slice(0,3).join(" ").slice(0,650)
+      if (data.has("regenerate") && !extracted) update.content = content
+      if (data.has("regenerate") && extracted) update.summary = item.content.split(/(?<=[.!?])\s+/).slice(0,3).join(" ").slice(0,650)
       if (fields(data,"provenance")) update.provenance = fields(data,"provenance")
       await api(`items/${item.id}`,"PATCH",update)
       await controls.changed("Item updated.");controls.close()
@@ -116,7 +118,7 @@ function EditItem({controls,item}: {controls: Controls; item: Item}) {
       <label>Reading status<select name="state" defaultValue={item.state}>{["unread","read","done"].map(state => <option key={state}>{state}</option>)}</select></label>
       {item.kind === "link" && <label>Manual source type<select name="provenance" defaultValue=""><option value="">Keep current type</option>
         <option value="caption">Caption or description</option><option value="transcript">User-provided transcript</option></select></label>}
-      <label>Source text<textarea name="content" maxLength={30000} readOnly={item.kind === "pdf"} defaultValue={item.content}/></label>
+      <label>Source text<textarea name="content" maxLength={30000} readOnly={item.kind === "pdf" || !!item.ocr_text} defaultValue={item.content}/></label>
       <label>Summary (local extracts or your text)<textarea name="summary" maxLength={10000} defaultValue={item.summary}/></label>
       {!item.content && <p className="muted">There’s no source text to summarize. Add a caption or transcript for this item.</p>}
       <label><span><input name="regenerate" type="checkbox"/> Regenerate from source text</span></label>

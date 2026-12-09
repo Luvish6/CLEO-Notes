@@ -94,7 +94,7 @@ export function Browse({items, book, title, inbox, go, open, focusSearch}: {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const semantic = meaning?.query === query ? meaning.ids : undefined
   const matching = items.map(item => {
-    const sources = [item.title,item.content,item.summary,item.tags,item.url ?? ""].map(value => value.toLowerCase())
+    const sources = [item.title,item.content,item.ocr_text ?? "",item.summary,item.tags,item.url ?? ""].map(value => value.toLowerCase())
     return {item, matches: words.every(word => sources.some(value => value.includes(word))),
       relevance: words.reduce((sum,word) => sum + Number(sources[0].includes(word)),0)}
   }).filter(({item,matches}) => (semantic ? semantic.includes(item.id) : matches) &&

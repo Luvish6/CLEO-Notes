@@ -15,3 +15,7 @@ Credentialed YouTube, Instagram and LinkedIn imports, the Ollama and hosted mode
 ## React workspace migration
 
 The Next.js build and all 14 prior API tests passed. The same desktop and mobile smoke suite passed on the primary React workspace and /classic/. The expanded private-account browser flow passed registration, quick capture, filing a link into a book, photo upload, theme switching, export, sign-out/sign-in and account deletion. A browser QA rerun verified the book selector's accessible name. The 1440 px desktop rendering was inspected. Live Python.org article text and YouTube title/thumbnail extraction passed again. The Ollama loopback probe had no running service.
+
+## Document capture
+
+All 16 API tests and the Next.js build passed. Browser coverage included the classic and React desktop/mobile workflows and React PDF upload, page-2 citation, and private file download. The parser ran against actual valid and malformed PDF bytes. OCR availability, authorization, error, persistence and repeat-call behavior were tested with mocks. Tesseract was unavailable on this machine, so live recognition accuracy remains open.

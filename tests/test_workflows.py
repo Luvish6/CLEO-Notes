@@ -157,7 +157,7 @@ class Workflows(unittest.TestCase):
             self.backend.initialize()
             with self.backend.db() as conn:
                 self.assertEqual(tuple(conn.execute("SELECT id,title,icon FROM books").fetchone()),(12,"Legacy shelf",""))
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],3)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],4)
 
         a,b = Client(self.application),Client(self.application)
         a.call("/api/demo",method="POST",expected=201)
@@ -180,6 +180,51 @@ class Workflows(unittest.TestCase):
         self.assertEqual(answer["citations"][0]["excerpt"],"Prepare for the trail by 2027-01-05.")
         self.assertEqual(answer["mode"],"extractive")
         self.assertEqual(a.call(f"/api/books/{book}/brief")["total"],1)
+
+
+    def test_pdf_upload_duplicate_isolation_and_page_citations(self):
+        from pdf_fixture import sample_pdf
+        a, b = Client(self.application), Client(self.application)
+        for client in (a, b):
+            client.call("/api/demo", method="POST", expected=201)
+        if not a.call("/api/capabilities")["pdf"]:
+            self.skipTest("Install pypdf for the document tests")
+        payload = {"kind": "pdf", "title": "Field guide", "attachment": base64.b64encode(sample_pdf()).decode()}
+        broken = base64.b64encode(b"%PDF-1.4 Invalid %%EOF").decode()
+        a.call("/api/items", {**payload, "attachment": broken}, expected=422)
+        saved = a.call("/api/items", payload, expected=201)
+        self.assertFalse(saved["duplicate"])
+        self.assertEqual(a.call("/api/items", payload, expected=201), {"id": saved["id"], "duplicate": True})
+        self.assertNotEqual(b.call("/api/items", payload, expected=201)["id"], saved["id"])
+        path = f"/api/items/{saved['id']}"
+        b.call(path + "/attachment", expected=404)
+        self.assertEqual(a.call(path + "/attachment"), sample_pdf())
+        a.call(path, {"content": "Overwrite page evidence"}, method="PATCH", expected=422)
+        answer = a.call("/api/ask", {"question": "How does basalt form?"})
+        citation = next(c for c in answer["citations"] if c["id"] == saved["id"])
+        self.assertEqual(citation["page"], 2)
+        self.assertIn("cooling volcanic lava", citation["excerpt"])
+
+    def test_screenshot_ocr_failure_cache_and_provenance(self):
+        a, b = Client(self.application), Client(self.application)
+        for client in (a, b):
+            client.call("/api/demo", method="POST", expected=201)
+        image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII="
+        identifier = a.call("/api/items", {"kind": "photo", "attachment": image, "content": "Manual source."}, expected=201)["id"]
+        path = f"/api/items/{identifier}/ocr"
+        b.call(path, method="POST", expected=404)
+        with patch("documents.ocr_engine", return_value=None):
+            a.call(path, method="POST", expected=409)
+        with patch("documents.ocr_engine", return_value="local-tesseract"), patch("documents.read_screenshot", side_effect=ValueError("No readable text.")):
+            a.call(path, method="POST", expected=422)
+        with patch("documents.ocr_engine", return_value="local-tesseract"), patch("documents.read_screenshot", return_value="Unique visible text.") as engine:
+            a.call(path, method="POST", expected=204)
+            a.call(path, method="POST", expected=204)
+            engine.assert_called_once()
+        item = next(i for i in a.call("/api/library")["items"] if i["id"] == identifier)
+        self.assertEqual(item["provenance"], "screenshot OCR and caption")
+        self.assertIn("Manual source.", item["content"])
+        self.assertIn("Unique visible text.", item["summary"])
 
 
 class MetadataTests(unittest.TestCase):
