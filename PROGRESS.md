@@ -37,3 +37,5 @@ The 2026-12-09 release review fixed the React account button's accessible name a
 The existing HTTP harness now has an opt-in hosted mode and an offline credential check. A disposable cloud project is available. Fill in the local credential template and obtain approval before running the rehearsal.
 
 On 2026-12-10 the authorized hosted preflight verified both API keys and an empty Auth user list. The Session pooler rejected the database password. Resume after correcting the disposable project's DSN. SQLite regressions passed.
+
+The corrected DSN and hosted rehearsal passed. The committed fixture resumed after the Data API checkpoint, and the five-minute Auth token was rejected after natural expiry. All synthetic accounts, app rows and objects were removed. SQLite remains the default. Runtime adapters and cutover are separate work.

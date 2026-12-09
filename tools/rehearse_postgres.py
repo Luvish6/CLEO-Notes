@@ -153,6 +153,11 @@ def scenario(conn,storage,snapshot,owners,fixture_objects=False,check_gateway=No
     check_rls(conn,owners,snapshot,fixture_objects)
     if check_gateway:
         check_gateway()
+    finish_scenario(conn,storage,snapshot,owners,report)
+    return report
+
+
+def finish_scenario(conn,storage,snapshot,owners,report):
     conn.execute("update link_notes.books set title='Changed after cutover' where id=11")
     must_fail(lambda: migrate(conn,storage,snapshot,"rollback"))
     conn.execute("update link_notes.books set title='Kyoto guide' where id=11")
@@ -168,7 +173,6 @@ def scenario(conn,storage,snapshot,owners,fixture_objects=False,check_gateway=No
     assert migrate(conn,storage,broken,"rollback")["state"]=="rolled_back"
     assert report == migrate(conn,storage,snapshot,"import")
     assert migrate(conn,storage,snapshot,"rollback")["state"]=="rolled_back"
-    return report
 
 
 def main():
