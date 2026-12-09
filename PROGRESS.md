@@ -26,4 +26,6 @@ Study practice adds extractive multiple-choice and flashcard flows with cited ev
 
 Travel Books adds a destination workspace, source-cited place suggestions, manual entry and corrections, private places, OpenStreetMap-backed Leaflet mapping, ratings and visited status, and an itinerary with persisted day and stop order. OpenStreetMap node links supply provider-verified coordinates. User-checked marker links are labeled separately. The planner never guesses coordinates.
 
-The Travel Books milestone ends here. Resume with offline capture and the browser extension when requested, then rehearse the Supabase migration on a disposable instance. Before scaling Travel Books, review tile hosting and database limits.
+Offline Capture adds an IndexedDB queue, an offline-ready capture page, account-aware sync and a Chromium MV3 extension. The loopback extension hands drafts to the authenticated app page without reading or storing session credentials. SQLite migration 008 adds opaque account scopes and idempotency receipts.
+
+Resume with the Supabase migration rehearsal on a disposable instance when requested. Offline browsing and extension store publication remain outside the current local capture scope.

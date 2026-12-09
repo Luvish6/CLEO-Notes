@@ -139,7 +139,9 @@ export function Workspace() {
       <Brand/>
       <nav className="nav" aria-label="Workspace">{navigation.map(([key,icon,title]) =>
         <button key={key} aria-current={page === key ? "page" : undefined} onClick={() => go({page:key})}>
-          <span className="icon" aria-hidden="true">{icon}</span>{title}</button>)}</nav>
+          <span className="icon" aria-hidden="true">{icon}</span>{title}</button>)}
+        <a className="offline-nav" href="/capture/">Offline capture</a>
+      </nav>
       <div className="nav cleo-side-books"><span className="eyebrow">Your books</span>
         {activeBooks.slice(0,7).map(entry => <button key={entry.id} onClick={() => openBook(entry.id)}>{entry.title}</button>)}
         <button onClick={() => setPopup({type:"book"})}>+ New book</button>

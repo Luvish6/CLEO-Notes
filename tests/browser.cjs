@@ -256,6 +256,87 @@ async function travelWorkflow(browser) {
   } finally {await page.close()}
 }
 
+async function offlineWorkflow(browser) {
+  const context = await browser.newContext({viewport:{width:390,height:844}})
+  const page = await context.newPage()
+  page.setDefaultTimeout(12000)
+  const errors = []
+  page.on('pageerror',error => errors.push(error.message))
+  const original = {email:'offline@example.test',password:'offline-test-password',name:'Offline tester'}
+  const row = title => page.getByRole('listitem').filter({has:page.getByText(title,{exact:true})})
+  async function save(title,text) {
+    await page.getByLabel('Type',{exact:true}).selectOption('note')
+    await page.getByLabel('Title',{exact:true}).fill(title)
+    await page.getByLabel('Text',{exact:true}).fill(text)
+    await page.getByRole('button',{name:'Save capture',exact:true}).click()
+  }
+  try {
+    assert.equal((await context.request.post(base+'/api/register',{data:original})).status(),201)
+    await page.goto(base+'/capture/')
+    await page.getByRole('heading',{name:'Offline Capture'}).waitFor()
+    await page.waitForFunction(() => navigator.serviceWorker.controller)
+    await context.setOffline(true)
+    await save('Offline field note','An excerpt saved without a connection.')
+    await row('Offline field note').getByText('Pending',{exact:true}).waitFor()
+    await page.reload()
+    await row('Offline field note').getByText('Pending',{exact:true}).waitFor()
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    if(process.env.LINK_NOTES_SCREENSHOTS)await page.screenshot({path:'data/offline-mobile.png',fullPage:true})
+
+    let dropped = false
+    let release
+    const holdResponse = new Promise(resolve => {release = resolve})
+    await context.route('**/api/items',async route => {
+      const payload = route.request().postDataJSON()
+      if (payload.title === 'Offline field note' && !dropped) {
+        const upstream = await route.fetch()
+        assert.equal(upstream.status(),201)
+        dropped = true
+        await holdResponse
+        await route.abort()
+      } else if (payload.title === 'Needs correction') {
+        await route.fulfill({status:422,json:{detail:'Test recovery: correct the title.'}})
+      } else await route.continue()
+    })
+    await context.setOffline(false)
+    await row('Offline field note').getByText('Syncing',{exact:true}).waitFor()
+    release()
+    await row('Offline field note').getByText(/Waiting for a connection/).waitFor()
+    assert.ok(dropped)
+    await page.getByRole('button',{name:'Retry pending'}).click()
+    await row('Offline field note').getByText('Synced',{exact:true}).waitFor()
+    const library = await (await context.request.get(base+'/api/library')).json()
+    assert.equal(library.items.filter(item => item.title === 'Offline field note').length,1)
+
+    await save('Needs correction','This text must survive the failed request.')
+    await row('Needs correction').getByText('Failed',{exact:true}).waitFor()
+    await row('Needs correction').getByRole('button',{name:'Edit and recover'}).click()
+    assert.equal(await page.getByLabel('Text',{exact:true}).inputValue(),'This text must survive the failed request.')
+    await page.getByLabel('Title',{exact:true}).fill('Recovered capture')
+    await page.getByRole('button',{name:'Save and retry'}).click()
+    await row('Recovered capture').getByText('Synced',{exact:true}).waitFor()
+
+    await context.setOffline(true)
+    await save('Pending for original account','Keep this with the original owner.')
+    await row('Pending for original account').getByText('Pending',{exact:true}).waitFor()
+    await context.request.post(base+'/api/logout')
+    await page.getByText(/to unlock this account/).waitFor()
+    assert.equal(await row('Pending for original account').count(),0)
+    assert.equal((await context.request.post(base+'/api/demo')).status(),201)
+    await page.getByRole('heading',{name:'Capture queue'}).waitFor()
+    assert.equal(await row('Pending for original account').count(),0)
+    await context.setOffline(false)
+    const other = await (await context.request.get(base+'/api/library')).json()
+    assert.ok(!other.items.some(item => item.title === 'Pending for original account'))
+    await context.request.post(base+'/api/logout')
+    assert.equal((await context.request.post(base+'/api/login',{data:original})).status(),200)
+    await page.reload()
+    await row('Pending for original account').getByText('Synced',{exact:true}).waitFor()
+    assert.deepEqual(errors,[])
+    console.log('Offline capture passed: cached mobile reload, committed-response loss, deduplication, recovery and account switching.')
+  } finally {await context.close()}
+}
+
 async function main(){
   const browser = await chromium.launch({executablePath:process.env.LINK_NOTES_BROWSER || undefined})
   try{
@@ -264,6 +345,7 @@ async function main(){
       await workflow(browser,'/','preview')
       await accountWorkflow(browser)
       await travelWorkflow(browser)
+      await offlineWorkflow(browser)
     }
   }finally{
     await browser.close()

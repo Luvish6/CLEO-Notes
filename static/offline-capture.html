@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline capture · CLEO Notes</title>
+  <link rel="stylesheet" href="/static/offline-capture.css">
+  <script type="module" src="/static/offline-capture.js"></script>
+</head>
+<body>
+  <header class="capture-header">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">C</span>CLEO Notes</a>
+    <a href="/">Back to library</a>
+  </header>
+  <main class="capture-main">
+    <div class="capture-intro">
+      <h1>Offline Capture</h1>
+      <p>Save a link or note now. CLEO Notes will sync it when your library is reachable.</p>
+      <p id="connection" class="connection" role="status">Checking your account…</p>
+    </div>
+    <p id="locked" class="card" hidden><a href="/">Sign in to CLEO Notes</a> to unlock this account’s capture queue.</p>
+    <div id="workspace" class="capture-layout" hidden>
+      <section class="card" aria-labelledby="editor-heading">
+        <h2 id="editor-heading">New capture</h2>
+        <form id="editor">
+          <label>Type<select name="kind" aria-label="Type"><option value="link">URL</option><option value="note">Note or snippet</option></select></label>
+          <label>Title<input name="title" maxlength="200" placeholder="Name this capture"></label>
+          <label>Source URL<input name="url" type="url" maxlength="2048" placeholder="https://"></label>
+          <label>Text<textarea name="content" maxlength="30000" rows="6" placeholder="Paste an excerpt or add a note"></textarea></label>
+          <label>Book<select name="book" aria-label="Book"><option value="">Smart Inbox</option></select></label>
+          <p id="error" class="error" role="alert"></p>
+          <div class="actions"><button id="cancel" type="button" hidden>Cancel edit</button><button class="primary" type="submit">Save capture</button></div>
+        </form>
+      </section>
+      <section class="card queue" aria-labelledby="queue-heading">
+        <div class="queue-heading"><h2 id="queue-heading">Capture queue</h2><button id="retry" type="button">Retry pending</button></div>
+        <p id="notice" role="status" class="notice"></p>
+        <ol id="queue"></ol>
+        <p id="empty" class="quiet">New captures and sync results will appear here.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

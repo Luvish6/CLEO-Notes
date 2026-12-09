@@ -29,7 +29,7 @@ function Capture({kind, controls}: {kind: CaptureKind; controls: Controls}) {
     <div className="toolbar" aria-label="Capture type">{(["link","note","photo",...(pdfEnabled ? ["pdf"] : [])] as CaptureKind[]).map(option =>
       <button className={kind === option ? "primary" : ""} key={option} aria-pressed={kind === option}
         onClick={() => open({type:"capture",kind:option})}>{captureNames[option]}</button>)}</div>
-    <Form text="Save item" submit={async data => {
+    <Form text="Save item" after={<a href="/capture/">Open offline capture</a>} submit={async data => {
       const file = data.get("attachment")
       const result = await api<Saved>("items","POST",{kind, book:Number(data.get("book")) || null,
         url:fields(data,"url"),title:fields(data,"title"),content:fields(data,"content"),

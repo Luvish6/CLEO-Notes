@@ -2,6 +2,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -11,6 +12,7 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 import intelligence as ai
 import documents
 import study
@@ -27,6 +29,7 @@ from pydantic import BaseModel, Field, SecretStr
 ROOT = Path(__file__).parent
 DATABASE = Path(os.getenv("LINK_NOTES_DB", ROOT / "data/link-notes.sqlite3"))
 COOKIE = "link_notes_session"
+CAPTURE_COOKIE = "cleo_capture_scope"
 DAY = 86400
 COLORS = ("rose", "blue", "mint", "sand")
 ITEM_COLUMNS = "id,book,kind,title,url,platform,content,provenance,summary,tags,state,favorite,job,created,review_at,review_step,mime,source_url,thumbnail_mime,metadata_description,ocr_text"
@@ -124,6 +127,17 @@ def classic():
     return FileResponse(ROOT / "static/index.html")
 
 
+@app.get("/capture/")
+def offline_capture():
+    return FileResponse(ROOT / "static/offline-capture.html")
+
+
+@app.get("/capture-worker.js")
+def capture_worker():
+    return FileResponse(ROOT / "static/capture-worker.js", media_type="application/javascript",
+                        headers={"Cache-Control":"no-cache"})
+
+
 @app.get("/api/capabilities")
 def capabilities():
     return {"pdf": documents.pdf_available(), "ocr": documents.ocr_engine() is not None}
@@ -153,6 +167,8 @@ class Capture(BaseModel):
     content: str = Field(default="", max_length=30000)
     provenance: str = "note"
     attachment: str = Field(default="", max_length=7_000_000)
+    capture_id: UUID | None = None
+    capture_scope: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class ItemEdit(BaseModel):
@@ -202,6 +218,20 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def capture_scope(conn, owner):
+    record = conn.execute("SELECT scope FROM capture_scopes WHERE owner=?", (owner,)).fetchone()
+    if record:
+        return record[0]
+    conn.execute("INSERT INTO capture_scopes(owner,scope) VALUES(?,?) ON CONFLICT(owner) DO NOTHING",
+                 (owner, secrets.token_hex(16)))
+    return conn.execute("SELECT scope FROM capture_scopes WHERE owner=?", (owner,)).fetchone()[0]
+
+
+def set_capture_cookie(response, scope, max_age):
+    response.set_cookie(CAPTURE_COOKIE, scope, max_age=max_age, samesite="strict",
+                        secure=os.getenv("LINK_NOTES_SECURE_COOKIE") == "1")
+
+
 def issue_session(conn, response, owner):
     token = secrets.token_urlsafe(32)
     now = int(time.time())
@@ -209,6 +239,7 @@ def issue_session(conn, response, owner):
     conn.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), owner, now + 14 * DAY))
     response.set_cookie(COOKIE, token, max_age=14 * DAY, httponly=True, samesite="strict",
                         secure=os.getenv("LINK_NOTES_SECURE_COOKIE") == "1")
+    set_capture_cookie(response, capture_scope(conn, owner), 14 * DAY)
 
 
 def account(conn, request):
@@ -255,6 +286,7 @@ def logout(request: Request, response: Response):
     with db() as conn:
         conn.execute("DELETE FROM sessions WHERE token=?", (digest(request.cookies.get(COOKIE, "")),))
     response.delete_cookie(COOKIE)
+    response.delete_cookie(CAPTURE_COOKIE)
 
 
 @app.delete("/api/account", status_code=204)
@@ -262,6 +294,21 @@ def delete_account(request: Request, response: Response):
     with db() as conn:
         conn.execute("DELETE FROM users WHERE id=?", (account(conn, request)["id"],))
     response.delete_cookie(COOKIE)
+    response.delete_cookie(CAPTURE_COOKIE)
+
+
+@app.get("/api/capture-context")
+def capture_context(request: Request, response: Response):
+    with db() as conn:
+        owner = account(conn, request)["id"]
+        scope = capture_scope(conn, owner)
+        if request.cookies.get(CAPTURE_COOKIE) != scope:
+            expires = conn.execute("SELECT expires FROM sessions WHERE token=? AND owner=?",
+                                   (digest(request.cookies.get(COOKIE, "")), owner)).fetchone()
+            if expires:
+                set_capture_cookie(response, scope, max(0, int(expires[0] - time.time())))
+        books = conn.execute("SELECT id,title FROM books WHERE owner=? AND archived=0 ORDER BY title,id",(owner,))
+        return {"scope":scope,"books":list(map(dict,books))}
 
 
 def owned(conn, table, owner, identifier):
@@ -393,7 +440,11 @@ def photo_data(value):
 
 @app.post("/api/items", status_code=201)
 def capture(body: Capture, request: Request):
-    url, mime, data, file_hash = None, None, None, None
+    url, mime, data, file_hash, source_url = None, None, None, None, None
+    client_id = str(body.capture_id) if body.capture_id else None
+    if bool(client_id) != bool(body.capture_scope) or (client_id and body.kind not in {"link","note"}):
+        raise HTTPException(422, "Offline capture requires an account scope and a note or URL.")
+    payload_digest = digest(json.dumps(body.model_dump(mode="json", exclude={"capture_id","capture_scope"}),sort_keys=True)) if client_id else None
     pages = []
     title = body.title.strip()
     content = body.content.strip()
@@ -406,6 +457,8 @@ def capture(body: Capture, request: Request):
     elif body.kind == "note" and content:
         platform, provenance = "Note", "note"
         title = title or content.splitlines()[0][:100]
+        if body.url:
+            source_url, _, _ = normalized_url(body.url)
     elif body.kind == "photo":
         mime, data = photo_data(body.attachment)
         platform, provenance = "Photo", "caption" if content else "image only"
@@ -446,24 +499,42 @@ def capture(body: Capture, request: Request):
     now = int(time.time())
     job = "queued" if url and os.getenv("LINK_NOTES_METADATA") == "1" and platform in {"Web","YouTube"} else "ready"
     with db() as conn:
+        if client_id:
+            conn.execute("BEGIN IMMEDIATE")
         owner = account(conn, request)["id"]
+        if client_id:
+            if not hmac.compare_digest(body.capture_scope, capture_scope(conn, owner)):
+                raise HTTPException(403, "This capture belongs to a different account.")
+            receipt = conn.execute(
+                "SELECT payload_digest,item,duplicate FROM capture_receipts WHERE owner=? AND capture_id=?", (owner,client_id)
+            ).fetchone()
+            if receipt:
+                if receipt["payload_digest"] != payload_digest:
+                    raise HTTPException(409, "This capture ID was already used for different content.")
+                return {"id":receipt["item"],"duplicate":bool(receipt["duplicate"]),"replayed":True}
         if body.book is not None:
             owned(conn, "books", owner, body.book)
         cursor = conn.execute(
             """INSERT INTO items(owner,book,kind,title,url,platform,content,provenance,summary,tags,
-                                  created,review_at,mime,attachment,job,file_hash)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+                                  created,review_at,mime,attachment,job,file_hash,source_url)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
             (owner,body.book,body.kind,title,url,platform,content,provenance,extractive(content),
-             ", ".join(ai.suggested_tags(content)),now,now + review_days(conn,owner)[0] * DAY,mime,data,job,file_hash),
+             ", ".join(ai.suggested_tags(content)),now,now + review_days(conn,owner)[0] * DAY,mime,data,job,file_hash,source_url),
         )
         if cursor.rowcount == 0:
             duplicate = conn.execute(
-                "SELECT id FROM items WHERE owner=? AND (url=? OR file_hash=?)",(owner,url,file_hash)
+                "SELECT id,content FROM items WHERE owner=? AND (url=? OR file_hash=?)",(owner,url,file_hash)
             ).fetchone()
+            if client_id:
+                if content and content != duplicate["content"]:
+                    raise HTTPException(409, "This URL is already saved. Change the capture to a note to keep your text.")
+                conn.execute("INSERT INTO capture_receipts VALUES(?,?,?,?,?)",(owner,client_id,payload_digest,duplicate["id"],1))
             return {"id":duplicate["id"],"duplicate":True}
         if pages:
             conn.executemany("INSERT INTO pdf_pages VALUES(?,?,?)",
                              [(cursor.lastrowid,page["page"],page["text"]) for page in pages if page["text"]])
+        if client_id:
+            conn.execute("INSERT INTO capture_receipts VALUES(?,?,?,?,?)",(owner,client_id,payload_digest,cursor.lastrowid,0))
         return {"id":cursor.lastrowid,"duplicate":False}
 
 
@@ -493,7 +564,8 @@ def edit_item(identifier: int, body: ItemEdit, request: Request):
                 raise HTTPException(422, "Extracted attachment text is read-only.")
             if "provenance" not in changes:
                 changes["provenance"] = {"link":"caption", "note":"note", "photo":"caption"}[stored["kind"]]
-            changes["source_url"] = None
+            if stored["kind"] != "note":
+                changes["source_url"] = None
             conn.execute("DELETE FROM ai_cache WHERE owner=?", (owner,))
         if changes:
             assignments = ",".join(f"{key}=?" for key in changes)

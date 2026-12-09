@@ -30,3 +30,11 @@ Three focused travel tests and all 22 API tests passed. Coverage included additi
 
 The Next.js build passed. Edge passed the Classic and React regression suites and the Travel Book workflow on desktop and at 390 px. It exercised creation, scanning and reviewing sources, a rating, map markers and popups, reordering and moving a stop to another day, and persistence after reload. Live checks returned an OpenStreetMap node and a raster tile over HTTPS. Playwright also supports a deterministic tile fixture or a live run via `CLEO_TEST_LIVE_MAP=1`.
 The live Edge run displayed attributed OpenStreetMap tiles and a working pin popup. The desktop cover, live map, and mobile itinerary screenshots were inspected.
+
+## Offline Capture and extension
+
+All 24 API tests and the Next.js build passed. The API tests covered receipt replay, changed-payload conflicts, duplicate links with unsaved text, source URLs, deleted items, and account scope rejection.
+
+Edge exercised the four queue states, offline mobile refresh, reconnection, interrupted acknowledgement after a committed save, duplicate prevention, manual correction, and isolation across account switches. The Classic and React regression scenarios also passed, including Travel Books, PDF citations, and study practice.
+
+The unpacked MV3 extension ran in an isolated Edge profile. Tests covered page metadata, explicit selection, editable-field exclusion, book choice, offline storage, lock on sign-out, restarting the browser profile, and syncing to the original account. The mobile capture and popup renders were inspected. Chrome installation steps were documented, but Chrome was not separately exercised.

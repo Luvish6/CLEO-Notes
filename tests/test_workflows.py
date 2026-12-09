@@ -157,7 +157,7 @@ class Workflows(unittest.TestCase):
             self.backend.initialize()
             with self.backend.db() as conn:
                 self.assertEqual(tuple(conn.execute("SELECT id,title,icon FROM books").fetchone()),(12,"Legacy shelf",""))
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],7)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],8)
 
         a,b = Client(self.application),Client(self.application)
         a.call("/api/demo",method="POST",expected=201)
@@ -326,6 +326,40 @@ class Workflows(unittest.TestCase):
         self.assertEqual(a.call(base)["days"],[{"day":1,"places":[second]}])
         a.call(f"/api/books/{book}",method="DELETE",expected=204)
         a.call(base,expected=404)
+
+
+    def test_offline_receipts_replay_and_account_isolation(self):
+        from uuid import uuid4
+        a, b = Client(self.application), Client(self.application)
+        for client in (a,b):
+            client.call("/api/demo",method="POST",expected=201)
+        scope = a.call("/api/capture-context")["scope"]
+        self.assertNotEqual(scope,b.call("/api/capture-context")["scope"])
+        note = {"kind":"note","content":"Private selected text","url":"https://example.test/snippet",
+                "capture_id":str(uuid4()),"capture_scope":scope}
+        b.call("/api/items",note,expected=403)
+        first = a.call("/api/items",note,expected=201)
+        replay = a.call("/api/items",note,expected=201)
+        self.assertEqual(replay,{"id":first["id"],"duplicate":False,"replayed":True})
+        row = next(row for row in a.call("/api/library")["items"] if row["id"]==first["id"])
+        self.assertEqual(row["source_url"],note["url"])
+        a.call("/api/items",{**note,"content":"Different content"},expected=409)
+        a.call(f"/api/items/{first['id']}",method="DELETE",expected=204)
+        self.assertIsNone(a.call("/api/items",note,expected=201)["id"])
+        self.assertFalse(any(row["content"]==note["content"] for row in b.call("/api/library")["items"]))
+
+    def test_duplicate_offline_url_does_not_discard_new_text(self):
+        from uuid import uuid4
+        client = Client(self.application)
+        client.call("/api/demo",method="POST",expected=201)
+        scope = client.call("/api/capture-context")["scope"]
+        url = "https://example.test/source"
+        client.call("/api/items",{"kind":"link","url":url},expected=201)
+        note = {"kind":"link","url":url,"content":"Keep this excerpt","capture_scope":scope,"capture_id":str(uuid4())}
+        client.call("/api/items",note,expected=409)
+        recovered = client.call("/api/items",{**note,"kind":"note"},expected=201)
+        item = next(row for row in client.call("/api/library")["items"] if row["id"]==recovered["id"])
+        self.assertEqual((item["kind"],item["content"],item["source_url"]),("note","Keep this excerpt",url))
 
 
 class MetadataTests(unittest.TestCase):

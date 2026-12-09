@@ -22,3 +22,5 @@
 .prose button,.stack section button{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .auth-copy .brand{padding:0;letter-spacing:-.04em}
 @media(max-width:650px){.cleo-capture{padding:16px}.cleo-spaced{margin-block:14px 10px}}
+.offline-nav{color:inherit;padding:.52rem .8rem;font-size:.9rem;text-decoration:none;border-radius:6px}
+.offline-nav:hover{text-decoration:underline}

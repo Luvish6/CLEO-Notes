@@ -1,0 +1,18 @@
+:root{color-scheme:light dark;--paper:#fffdf8;--ground:#edf2ed;--ink:#1d332e;--line:#cbd6cc;--deep:#193d40;font-family:"Segoe UI",system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--paper:#203331;--ground:#172725;--ink:#edf4e9;--line:#526863;--deep:#366366}}
+*{box-sizing:border-box}
+body{width:350px;margin:0;padding:14px;color:var(--ink);background:var(--ground)}
+header{display:flex;gap:.65rem;align-items:center;margin-bottom:.8rem}
+h1{font:400 1.55rem Cambria,Georgia,serif;margin:0}
+.mark{display:grid;place-items:center;width:32px;height:32px;border-radius:5px 10px 10px 5px;border-left:4px solid #77ad98;background:#193d40;color:#edf4e9;font:600 1rem Cambria,serif}
+form,label{display:grid;gap:.35rem}
+form{gap:.65rem} label{font-size:.88rem;font-weight:600}
+input,textarea,select,button{font:inherit;color:inherit;padding:.45rem .56rem;border-radius:6px;border:1px solid var(--line);background:var(--paper);min-width:0}
+button{font-size:.83rem;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid #478472;outline-offset:2px}
+.actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.footer{justify-content:space-between}
+.primary{background:var(--deep);color:#fffdf4;border-color:var(--deep)}
+#status{margin:.2rem 0;font-size:.85rem;overflow-wrap:anywhere}
+form[data-locked] > label,form[data-locked] > .actions:not(.footer){display:none}

@@ -14,7 +14,8 @@ from pdf_fixture import sample_pdf
 def main():
     root = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory() as temp, socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
+        extension_test = os.getenv("CLEO_TEST_EXTENSION") == "1"
+        listener.bind(("127.0.0.1", 8000 if extension_test else 0))
         port = listener.getsockname()[1]
         listener.close()
         base = f"http://127.0.0.1:{port}"
@@ -36,7 +37,8 @@ def main():
                     time.sleep(.1)
             else:
                 raise RuntimeError("Test server did not start.")
-            return subprocess.call([shutil.which("node") or "node", "tests/browser.cjs"], cwd=root, env=env)
+            test = "tests/extension.cjs" if extension_test else "tests/browser.cjs"
+            return subprocess.call([shutil.which("node") or "node", test], cwd=root, env=env)
         finally:
             server.terminate()
             server.wait(timeout=10)

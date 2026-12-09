@@ -54,6 +54,20 @@ For a map pin, paste an OpenStreetMap node URL or a share link created with a ma
 
 On **Itinerary**, select a day, add saved places, and use the arrow buttons to change visit order. Select a different day to move a stop there. A place can be visited on more than one day. The planner does not estimate travel times or optimize routes.
 
+## Offline capture
+
+Sign in with the server reachable and open **Offline capture** from the React sidebar. This prepares the capture page for offline use. You can return directly to `http://127.0.0.1:8000/capture/` while offline. The queue accepts URLs, notes, and pasted text. Photos and PDFs use the regular online capture form.
+
+A capture appears as **Pending**, **Syncing**, **Synced**, or **Failed**. Keep CLEO Notes or its capture tab open when connectivity returns to sync automatically. Failed captures keep their text and can be edited or retried. Sign back in to the original account to resume its queue. The queue is local to this browser profile. Browser storage deletion or profile removal erases it, so sync important captures before deleting an account or clearing site data.
+
+## Microsoft Edge and Chrome extension
+
+1. Start CLEO Notes on the default address `http://127.0.0.1:8000`, sign in, and open **Offline capture** once.
+2. In Edge open `edge://extensions`. In Chrome open `chrome://extensions`. Turn on **Developer mode**, choose **Load unpacked**, and select this repository's `extension` folder. [Edge instructions](https://learn.microsoft.com/microsoft-edge/extensions-chromium/getting-started/extension-sideloading) · [Chrome instructions](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
+3. Open **CLEO Notes Capture** from the extensions menu. Choose **Use current page**, **Use selected text**, or enter a URL or note. Review the title, source URL, notes, and book, then choose **Save capture**. **Connect to library** opens the local capture tab if needed.
+
+The extension hands drafts to the capture page through a loopback-only bridge. It can queue offline after the page and account are prepared. Its success message means the browser stored the capture. Check the queue for server confirmation. Selection access runs only after clicking **Use selected text** and excludes editable fields. Browser-internal pages may block selection access. The browser keeps queue content in the local profile, and signing out locks that account’s queue until you sign in again.
+
 ## Verification
 
 ```powershell
@@ -62,6 +76,8 @@ node --check static/app.js
 ```
 
 For the optional browser test, install Playwright and Chromium, then run `python tests/run_browser.py` to start a disposable server and database automatically. Set `LINK_NOTES_PLAYWRIGHT` to a Playwright module path, `LINK_NOTES_BROWSER` to an installed Chromium executable, or `LINK_NOTES_TEST_URL` to an alternate test server. Set `LINK_NOTES_TEST_PREVIEW=1` to cover /preview/ after building it. The browser runner uses a disposable database.
+
+For unpacked extension QA in Edge, run the browser runner with `CLEO_TEST_EXTENSION=1`, an Edge executable in `LINK_NOTES_BROWSER`, and port 8000 free. It uses a temporary browser profile and a disposable database.
 
 ## Container
 
