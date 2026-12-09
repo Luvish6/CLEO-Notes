@@ -29,3 +29,5 @@ Travel Books adds a destination workspace, source-cited place suggestions, manua
 Offline Capture adds an IndexedDB queue, an offline-ready capture page, account-aware sync and a Chromium MV3 extension. The loopback extension hands drafts to the authenticated app page without reading or storing session credentials. SQLite migration 008 adds opaque account scopes and idempotency receipts.
 
 Implemented loopback migration tooling and rehearsed synthetic data against disposable native PostgreSQL 16.16. Two-account RLS, import, reconciliation, retries, and rollback passed. The full Supabase gateway harness is prepared. Run it on a disposable Docker-backed stack next to verify GoTrue, PostgREST, and private Storage over HTTP before designing the runtime cutover.
+
+On 2026-12-09 the HTTP harness passed local preflight after a Windows fixture cleanup fix. The live rehearsal remains blocked until an authorized disposable stack is available. SQLite remains the default.

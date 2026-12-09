@@ -1,5 +1,6 @@
 """Build synthetic fixtures only. This module never opens an existing user database."""
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +14,7 @@ THUMBNAIL = b"\x89PNG\r\n\x1a\nSynthetic migration fixture bytes"
 def create_fixture(filename):
     with Path(filename).open("xb"):
         pass
-    with sqlite3.connect(filename) as conn:
+    with closing(sqlite3.connect(filename)) as conn, conn:
         conn.execute("pragma foreign_keys=on")
         for path in sorted((ROOT / "migrations").glob("[0-9][0-9][0-9].sql")):
             conn.executescript(path.read_text(encoding="utf-8"))
