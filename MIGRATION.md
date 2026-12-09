@@ -33,7 +33,7 @@ Keep the project empty and use only the disposable project's values. Fill in the
 
 | Field | Where to find the value |
 | --- | --- |
-| `CLEO_MIGRATION_DSN` | **Connect → Session pooler → URI**. Paste the full URI and replace `[YOUR-PASSWORD]` with the URL-encoded database password. The URI must use port `5432` and user `postgres.<project-ref>`. |
+| `CLEO_MIGRATION_DSN` | **Connect → Session pooler → URI**. Paste the full URI and replace the Dashboard's password placeholder with the URL-encoded database password. The URI must use port `5432` and user `postgres.<project-ref>`. |
 | `CLEO_SUPABASE_URL` | Copy the project URL in the **Connect** dialog. Use `https://<project-ref>.supabase.co` with no API path. |
 | `CLEO_SUPABASE_PUBLIC_KEY` | **Project Settings → API Keys → Publishable key**, beginning with `sb_publishable_`. |
 | `CLEO_SUPABASE_SERVICE_KEY` | **Project Settings → API Keys → Secret keys**, beginning with `sb_secret_`. |
@@ -46,6 +46,8 @@ python tools/rehearse_supabase.py --hosted-project-ref <project-ref> --check-con
 ```
 
 After explicit approval, run the same command without `--check-config` in an interactive terminal. Verify the Data API is enabled and anonymous sign-ins are disabled on the disposable project. If prompted after schema creation, add `link_notes` to **Data API → Settings → Exposed schemas**, save, and continue. Existing grants and RLS remain in effect. Hosted mode uses actual Supabase Auth access tokens. The expiry check waits for the first token to expire, which can take about an hour with the default settings. The disposable project's **Auth → Sessions** JWT expiry can be set to five minutes for a shorter run.
+
+If the Session pooler rejects the password, confirm the project's database password or reset it from **Connect → Reset database password**. Replace only the password segment of the Session pooler URI with the percent-encoded password. The offline configuration check validates the URI and CA file without testing database login. [Supabase database connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
 The run creates synthetic accounts and rows and uploads fixture attachments. A successful rollback removes fixture rows, objects and Auth users. The rehearsal schema, private bucket and journal remain, so a second full run requires a fresh project. On failure, keep the project isolated while inspecting the failed phase. [Session pooler and CA](https://supabase.com/docs/guides/database/psql) · [API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Custom schemas](https://supabase.com/docs/guides/api/using-custom-schemas) · [Auth sessions](https://supabase.com/docs/guides/auth/sessions)
 

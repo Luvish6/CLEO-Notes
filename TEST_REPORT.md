@@ -73,3 +73,9 @@ The unpacked MV3 extension ran in an isolated Edge profile. Tests covered page m
 
 - Local-only checks passed for the explicit hosted configuration flag, project reference matching, `verify-full` and CA settings, current API key and user JWT headers, and 13 invalid configurations. Both default loopback guards still rejected hosted destinations. The offline check was verified with database and HTTP calls trapped. All 25 SQLite API tests passed.
 - Official Supabase and PostgreSQL references and Context7 were checked. The credential template and CA path are gitignored. The hosted project has not been contacted. Live checks await credentials entered locally and explicit approval.
+
+## 2026-12-10 authorized hosted preflight
+
+- Offline validation passed after normalizing the project URL to its origin and pointing the ignored configuration at the saved CA file. Fixed a confirmed libpq startup failure by omitting the empty service name and rejecting ambient `PGSERVICE`. Compilation and the ambient-service guard check passed.
+- The publishable and secret keys authenticated over HTTPS. The Auth user list was empty and anonymous sign-ins were disabled. The Session pooler reached password authentication with `verify-full` and rejected the Dashboard password placeholder still present in the URI. Added offline rejection for that placeholder. Database-side TLS, Auth-issued JWTs, PostgREST RLS, Storage, import, recovery and rollback remain pending. The run stopped before any hosted writes.
+- All 25 SQLite API tests and the Next.js production export passed. Edge desktop/mobile passed for Classic and React, including private PDF access, Travel Books and offline recovery.

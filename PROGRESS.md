@@ -35,3 +35,5 @@ On 2026-12-09 the HTTP harness passed local preflight after a Windows fixture cl
 The 2026-12-09 release review fixed the React account button's accessible name and added a browser regression assertion. TEST_REPORT.md records the local checks and remaining risks. MIGRATION.md tracks release packaging, backup, rollback and the separate Supabase cutover gate.
 
 The existing HTTP harness now has an opt-in hosted mode and an offline credential check. A disposable cloud project is available. Fill in the local credential template and obtain approval before running the rehearsal.
+
+On 2026-12-10 the authorized hosted preflight verified both API keys and an empty Auth user list. The Session pooler rejected the database password. Resume after correcting the disposable project's DSN. SQLite regressions passed.

@@ -36,6 +36,8 @@ HOSTED_FIELDS = {
 def hosted_config(path, project_ref):
     if not re.fullmatch(r"[a-z0-9]{20}",project_ref):
         raise ValueError("Supply the approved 20-character Supabase project reference.")
+    if "PGSERVICE" in os.environ:
+        raise ValueError("Unset PGSERVICE to use only the validated Session pooler settings.")
     fields = {}
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
@@ -56,9 +58,10 @@ def hosted_config(path, project_ref):
         or not re.fullmatch(r"(?:aws|gcp)-[0-9]+-[a-z0-9]+(?:-[a-z0-9]+)+\.pooler\.supabase\.com",params.get("host",""))
         or params.get("port") != "5432" or params.get("dbname") != "postgres"
         or params.get("user") != f"postgres.{project_ref}" or not params.get("password")
-        or params["password"] == "[YOUR-PASSWORD]"
         or params.get("sslmode","verify-full") not in {"require","verify-full"}):
         raise ValueError("Use the official Session pooler on port 5432 with the approved project username and database password.")
+    if params["password"] in {"[YOUR-PASSWORD]","[YOUR-DATABASE-PASSWORD]"}:
+        raise ValueError("Replace the Session pooler password placeholder with the URL-encoded database password.")
 
     ca = (path.parent / fields["CLEO_SUPABASE_DB_CA"]).resolve()
     try:
@@ -66,7 +69,7 @@ def hosted_config(path, project_ref):
     except (OSError,ValueError):
         raise ValueError("CLEO_SUPABASE_DB_CA must point to the downloaded Supabase root certificate.") from None
     params.update(sslmode="verify-full",sslrootcert=str(ca),gssencmode="disable",
-                  service="",options="",hostaddr="",connect_timeout=8)
+                  options="",hostaddr="",connect_timeout=8)
     storage = SupabaseStorage(fields["CLEO_SUPABASE_URL"],fields["CLEO_SUPABASE_SERVICE_KEY"],
                               hosted_project_ref=project_ref)
     public_key = fields["CLEO_SUPABASE_PUBLIC_KEY"]
