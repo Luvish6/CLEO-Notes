@@ -23,3 +23,8 @@
 
 - The local review launch exercised the Chrome desktop dashboard, sidebar, four synthetic book covers, both themes, and opening Placement Prep from its cover.
 - The Stage 1 refinement covers the smaller responsive shelf, reading progress, Continue reading, keyboard opening, reduced motion, and drawer focus return. Continue reading uses saved item status within the active account and requires no history storage.
+
+## Premium UI, Stage 2
+
+- The React knowledge workspace covers both result layouts, filtering, favorite and reading-state updates, Inbox filing, book progress, keyword and semantic search, and source previews. Classic uses the same API and keeps its existing interface.
+- The reader covers note editing, extracted PDF text, page-numbered citations from Ask Your Book and Study practice, and private original downloads. Research history lasts for the current view. The local browser suite exercises extractive retrieval.

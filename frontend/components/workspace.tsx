@@ -3,7 +3,8 @@ import { ApiError, api, download, fields } from "./client"
 import { Brand, Empty, Form, Heading } from "./primitives"
 import { Skeleton } from "./ui/skeleton"
 import { Bookshelf } from "./bookshelf"
-import { Ask, Browse, Dashboard, ItemList, Tasks, reviewItems } from "./views"
+import { Dashboard, ItemList, Tasks, reviewItems } from "./views"
+import { Ask, Browse } from "./knowledge"
 import type { ReviewAction } from "./views"
 import { WorkspaceDialog } from "./workspace-dialogs"
 import type { Destination, Library, Page, Popup, Task } from "./types"
@@ -28,6 +29,7 @@ export function Workspace() {
   const [dark,setDark] = useState(false)
   const [pdfEnabled,setPdfEnabled] = useState(false)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const refreshVersion = useRef(0)
   const main = useRef<HTMLElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const navigationPanel = useRef<HTMLElement>(null)
@@ -95,9 +97,12 @@ export function Workspace() {
   }, [popup,signedIn,mobile])
 
   async function changed(message = "") {
+    const version = ++refreshVersion.current
     const updated = await api<Library>("library")
-    setLibrary(updated)
-    if (message) announce(message)
+    if (version === refreshVersion.current) {
+      setLibrary(updated)
+      if (message) announce(message)
+    }
     return updated
   }
 
@@ -108,7 +113,7 @@ export function Workspace() {
   }
   function closeNavigation() {setMobile(false);menuButton.current?.focus()}
   function search() {go({page:"items"});setFocusSearch(true);requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Search saved items"]')?.focus())}
-  function signOut() {setLibrary(null);setPopup(null);setDestination({page:"home"});setSignup(false);announce("")}
+  function signOut() {refreshVersion.current++;setLibrary(null);setPopup(null);setDestination({page:"home"});setSignup(false);announce("")}
   async function guarded(action: () => Promise<void>) {
     try {await action()} catch (issue) {announce(issue instanceof Error ? issue.message : "The request failed.")}
   }
@@ -193,7 +198,11 @@ export function Workspace() {
         {!!archivedBooks.length && <><h2 className="cleo-spaced">Archived</h2><Bookshelf books={archivedBooks} items={library.items} open={openBook}/></>}</>}
       {(page === "book" || page === "inbox" || page === "items") && <div key={page+"/"+(id||0)} className={page === "book" ? "book-opening" : undefined}>
         <Browse items={browseItems} inbox={page === "inbox"} book={page === "book" ? book : undefined}
-          title={sectionTitle || "Book unavailable"} go={go} open={setPopup} focusSearch={focusSearch}/>
+          title={sectionTitle || "Book unavailable"} go={go} open={setPopup} focusSearch={focusSearch}
+          update={async (id, update) => {
+            await api(`items/${id}`,"PATCH",update)
+            await changed("Item updated.")
+          }}/>
       </div>}
       {page === "travel" && <div key={id} className="book-opening">{book?.travel_destination ? <TravelBook book={book} go={go} open={setPopup}/> :
         <Empty>This Travel Book is unavailable.</Empty>}</div>}

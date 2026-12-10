@@ -59,3 +59,9 @@ Stage 1 covers the dashboard, shared navigation and bookshelf. The production re
 The Stage 1 React preview was rebuilt and opened locally in Chrome for visual review with the built-in synthetic demo and a separate SQLite database.
 
 Stage 1 refinement reduces the greeting and jacket scale, adds woven covers and a hinged page-turn transition, and separates the shelf from the desk in both themes. Continue reading uses existing in-progress items from active books. Stage 2 awaits visual approval.
+
+## Premium UI, Stage 2
+
+The React knowledge workspace adds shared list and grid cards for Inbox, All Saved Items, and book contents. The search bar separates live keyword matching from semantic retrieval, with compact filters and item actions. Book interiors show a miniature cover and completion. The reader separates source text from editing and opens the exact cited excerpt when a question or study card points to a PDF page. Original PDFs remain private downloads.
+
+Ask Your Book presents an in-page question history, independent searches within the selected scope, and source previews from the existing answer API. The interface identifies extractive and optional model-generated answers. Stage 3 awaits visual approval.

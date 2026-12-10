@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { api, encodeAttachment, fields, safeLink } from "./client"
 import { icons } from "./bookshelf"
 import { Dialog, Empty, Form } from "./primitives"
@@ -83,6 +83,13 @@ function EditItem({controls,item}: {controls: Controls; item: Item}) {
   const [message,setMessage] = useState("")
   const [busy,setBusy] = useState(false)
   const [revision,setRevision] = useState(0)
+  const organize = controls.popup.type === "item" && !!controls.popup.organize
+  const [editing,setEditing] = useState(organize)
+  const editingFields = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (editing) editingFields.current?.querySelector<HTMLElement>(organize ? 'select[name="book"]' : 'input[name="title"]')?.focus()
+  }, [editing,organize])
+  const citation = controls.popup.type === "item" ? controls.popup.citation : undefined
   const link = safeLink(item.source_url || item.url)
   const authorized = ["Instagram","LinkedIn","YouTube"].includes(item.platform)
   async function action(kind: "retry" | "refresh" | "ocr") {
@@ -94,20 +101,30 @@ function EditItem({controls,item}: {controls: Controls; item: Item}) {
     } catch (issue) { setMessage(issue instanceof Error ? issue.message : "Unable to refresh the source.") }
     finally {setBusy(false)}
   }
-  return <div className="stack">
+  return <div className="stack reader-content">
     <p className="muted">{item.platform} · {provenance[item.provenance] || item.provenance}{item.job === "queued" ? " · Metadata queued" : item.job === "failed" ? " · Metadata unavailable" : ""}</p>
-    {link && <a href={link} target="_blank" rel="noopener noreferrer">Open original source</a>}
-    {item.metadata_description && item.metadata_description !== item.content && <p className="muted">{item.metadata_description}</p>}
-    {item.mime?.startsWith("image/") && <img src={`/api/items/${item.id}/attachment`} alt={item.title}/>}
-    {item.kind === "pdf" && <a href={`/api/items/${item.id}/attachment`} download>Download PDF</a>}
-    <div className="actions">
+    <div className="actions reader-tools">
+      {!editing && <button className="primary" onClick={() => setEditing(true)}>Edit item</button>}
+      {link && <a className="btn" href={link} target="_blank" rel="noopener noreferrer">Open original source</a>}
+      {item.kind === "pdf" && <a className="btn" href={`/api/items/${item.id}/attachment`} download>Download PDF</a>}
       <button onClick={() => controls.open({type:"insights",id:item.id})}>Item insights</button>
       {item.kind === "photo" && !item.ocr_text && <button disabled={busy} onClick={() => void action("ocr")}>Extract screenshot text</button>}
       {authorized && <button onClick={() => controls.open({type:"import",id:item.id})}>Import authorized source</button>}
       {item.job !== "ready" && <button disabled={busy} onClick={() => void action(item.job === "failed" ? "retry" : "refresh")}>{item.job === "failed" ? "Retry extraction" : "Refresh status"}</button>}
     </div>
     {message && <p className="form-error" role="alert">{message}</p>}
-    <Form key={revision} text="Save changes" submit={async data => {
+    {citation && <section className="reader-citation" aria-label="Cited passage">
+      <h3>{citation.page ? `Cited passage · Page ${citation.page}` : "Cited passage"}</h3>
+      <blockquote>{citation.excerpt}</blockquote>
+    </section>}
+    {!editing && <article className="reading-paper">
+      {item.mime?.startsWith("image/") && <img src={`/api/items/${item.id}/attachment`} alt={item.title}/>}
+      {item.kind === "pdf" && <h3>Extracted PDF text</h3>}
+      {(item.content || item.metadata_description || item.summary) ? <div className="reader-text">{item.content || item.metadata_description || item.summary}</div> :
+        <p className="muted">{item.kind === "pdf" ? "No text could be extracted. Download the original PDF to read it." : "No source text has been saved for this item."}</p>}
+      {item.summary && item.summary !== item.content && <details className="reader-summary"><summary>Summary</summary><p>{item.summary}</p></details>}
+    </article>}
+    {editing && <Form key={revision} text="Save changes" submit={async data => {
       const extracted = item.kind === "pdf" || !!item.ocr_text
       const content = extracted ? item.content : fields(data,"content")
       const summary = fields(data,"summary")
@@ -121,18 +138,20 @@ function EditItem({controls,item}: {controls: Controls; item: Item}) {
       await api(`items/${item.id}`,"PATCH",update)
       await controls.changed("Item updated.");controls.close()
     }} after={<button type="button" className="danger" onClick={() => controls.open({type:"delete",resource:"items",id:item.id})}>Delete item</button>}>
+      <div className="reader-edit-meta" ref={editingFields}>
       <label>Title<input name="title" maxLength={200} required defaultValue={item.title}/></label>
       <BookSelect books={controls.library.books} value={item.book}/>
       <label>Reading status<select name="state" defaultValue={item.state}>{["unread","read","done"].map(state => <option key={state}>{state}</option>)}</select></label>
       {item.kind === "link" && <label>Manual source type<select name="provenance" defaultValue=""><option value="">Keep current type</option>
         <option value="caption">Caption or description</option><option value="transcript">User-provided transcript</option></select></label>}
+      </div>
       <label>Source text<textarea name="content" maxLength={30000} readOnly={item.kind === "pdf" || !!item.ocr_text} defaultValue={item.content}/></label>
       <label>Summary (local extracts or your text)<textarea name="summary" maxLength={10000} defaultValue={item.summary}/></label>
       {!item.content && <p className="muted">There’s no source text to summarize. Add a caption or transcript for this item.</p>}
       <label><span><input name="regenerate" type="checkbox"/> Regenerate from source text</span></label>
       <label>Tags<input name="tags" maxLength={250} defaultValue={item.tags}/></label>
       <label><span><input name="favorite" type="checkbox" defaultChecked={!!item.favorite}/> Favorite</span></label>
-    </Form>
+    </Form>}
   </div>
 }
 
@@ -244,7 +263,7 @@ export function WorkspaceDialog(controls: Controls) {
     }} after={<button type="button" onClick={close}>Cancel</button>}><p>{description}</p></Form>
   } else if (popup.type === "study" && book) {
     title = "Study practice"
-    content = <StudyPanel book={book.id} openSource={id => open({type:"item",id})}/>
+    content = <StudyPanel book={book.id} openSource={citation => open({type:"item",id:citation.id,citation})}/>
   } else if (popup.type === "brief" && book) {
     title = book.title + " brief"
     content = <FetchPanel<Brief> path={`books/${book.id}/brief`}>{brief => <div className="stack">
@@ -261,5 +280,5 @@ export function WorkspaceDialog(controls: Controls) {
   } else {
     title = "Item unavailable";content = <Empty>This item could not be found in your library.</Empty>
   }
-  return <Dialog title={title} close={close}>{content}</Dialog>
+  return <Dialog title={title} close={close} className={popup.type === "item" && item ? "reader-dialog" : undefined}>{content}</Dialog>
 }

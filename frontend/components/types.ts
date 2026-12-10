@@ -32,7 +32,8 @@ export type Destination = {page: Page; id?: number}
 export type Popup =
   | {type: "capture"; kind: CaptureKind}
   | {type: "book"; id?: number}
-  | {type: "item" | "import" | "brief" | "insights" | "study"; id: number}
+  | {type: "item"; id: number; citation?: Citation; organize?: boolean}
+  | {type: "import" | "brief" | "insights" | "study"; id: number}
   | {type: "task"; id?: number; suggestion?: {title: string; due: string | null}}
   | {type: "delete"; resource: "books" | "items" | "tasks" | "account"; id?: number}
 

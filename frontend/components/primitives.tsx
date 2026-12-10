@@ -11,7 +11,7 @@ export function Brand() {
 
 export function Empty({children}: {children: ReactNode}) { return <div className="empty">{children}</div> }
 
-export function Dialog({title, close, children}: {title: string; close: () => void; children: ReactNode}) {
+export function Dialog({title, close, children, className}: {title: string; close: () => void; children: ReactNode; className?: string}) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useEffect(() => {
@@ -19,7 +19,7 @@ export function Dialog({title, close, children}: {title: string; close: () => vo
     element?.showModal()
     return () => element?.close()
   }, [])
-  return <dialog ref={ref} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); close() }}>
+  return <dialog ref={ref} className={className} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); close() }}>
     <div className="head"><h2 id={titleId}>{title}</h2><button onClick={close}>Close</button></div>
     {children}
   </dialog>

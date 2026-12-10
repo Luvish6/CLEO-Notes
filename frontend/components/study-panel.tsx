@@ -8,7 +8,7 @@ interface Card {id: string; prompt: string; options: string[]; progress: Progres
 interface Grade {answer: string; correct: boolean | null; citation: Citation; progress: Progress}
 type Mode = "quiz" | "flashcard"
 
-export function StudyPanel({book, openSource}: {book: number; openSource: (id: number) => void}) {
+export function StudyPanel({book, openSource}: {book: number; openSource: (citation: Citation) => void}) {
   const [cards,setCards] = useState<Card[] | null>(null)
   const [mode,setMode] = useState<Mode>("quiz")
   const [index,setIndex] = useState(0)
@@ -67,7 +67,7 @@ export function StudyPanel({book, openSource}: {book: number; openSource: (id: n
         <strong>{grade.correct === null ? "Answer" : grade.correct ? "Correct" : "Correct answer"}: {grade.answer}</strong>
         <p className="prose">{grade.citation.excerpt}</p>
         <div className="actions">
-          <button onClick={() => openSource(grade.citation.id)}>{grade.citation.title}{grade.citation.page ? ` · Page ${grade.citation.page}` : ""}</button>
+          <button onClick={() => openSource(grade.citation)}>{grade.citation.title}{grade.citation.page ? ` · Page ${grade.citation.page}` : ""}</button>
           <button className="primary" onClick={() => {setGrade(null);setIndex((index+1) % (choices?.length || 1))}}>Next card</button>
         </div>
       </div>}

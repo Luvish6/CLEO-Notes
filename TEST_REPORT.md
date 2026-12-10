@@ -144,3 +144,9 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 - The Next.js production export and all 26 SQLite API tests passed. Edge passed the Classic and React desktop and mobile workflows, including React quick capture, PDF uploads, Travel Books and offline recovery.
 - Inspected four synthetic demo screenshots at 1440 × 1000 and 390 × 844. The tested axe WCAG 2.0 and 2.1 A/AA rules returned zero violations in each theme and viewport. Both layouts passed the horizontal overflow check.
 - Verified opening an in-progress item from Continue reading, opening a book by keyboard, main focus on navigation, the hinged motion with the default preference, suppression under reduced motion, and mobile navigation focus restoration after Escape.
+
+## Premium UI, Stage 2
+
+- The Next.js production export and all 26 SQLite API tests passed. Edge passed desktop and mobile React and Classic regression workflows, including photo and PDF capture, private PDF download, book study, travel, and offline recovery.
+- Verified Inbox filing, favoriting, reading-state updates, grid and list layouts, filters and Escape dismissal, keyword and semantic search, semantic error recovery, note editing, book completion, scoped research history, and exact PDF page excerpts. Local research checks used the extractive provider.
+- Edge returned zero violations across 24 axe checks using the tested WCAG 2.0 and 2.1 A/AA rules. The checks covered Inbox, library grid, expanded filters, book interior, research results and the PDF reader at 1440 × 1000 and 390 × 844 in both themes. The tested views had no horizontal overflow. Captured and inspected desktop light and mobile dark screenshots using synthetic data.
