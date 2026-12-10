@@ -15,3 +15,8 @@
 | Offline and extension | Account-scoped IndexedDB queue with four states, receipt-based synchronization, retry and edit recovery, cached capture page, and Chromium MV3 popup | Offline library browsing, background sync while the app is closed, and extension store publication |
 | v1.1 and extras | Authorized transcripts, scoped recommendations, PDF intelligence, flashcards and source-grounded quizzes with progress | Voice, Claim Check, knowledge graph and link health |
 | Delivery | Default SQLite, opt-in Supabase, and a verified Linux image. Exact-image SQLite HTTPS, browser, restore and rollback checks passed. | Image vulnerability triage, hosted Supabase container/restore, private staging network, and separately approved cutover |
+
+## Premium UI, Stage 1
+
+- Local Edge coverage includes React and Classic desktop and mobile flows, private PDF upload and download, Travel Book, and offline replay with deduplication and account switching.
+- Focused dashboard checks cover desktop and mobile in light and dark, keyboard book opening, drawer Escape and focus return, reduced motion, and horizontal overflow.

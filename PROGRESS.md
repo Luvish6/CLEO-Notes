@@ -49,3 +49,9 @@ The one-time GitHub Actions run built the exact Linux image and passed SQLite ve
 The advisory inventory reproduced all 56 historical rows from the recorded base digest. The candidate Dockerfile requires the published Trixie fixes for six binaries and removes `mount`. A fresh Linux build and audit remain pending approval.
 
 The approved hardened image run confirmed package versions, regressions and removal of 13 historical high findings. The scanner still blocks release on 43 high findings without a reported Trixie fix. The raw report is retained locally and in the run artifact.
+
+## Premium UI, Stage 1
+
+The React dashboard now leads with the bookshelf. Newsreader sets the editorial hierarchy and Manrope carries navigation and controls. Both fonts are bundled locally. Paper, ink and leaf tokens anchor the light and dark themes. Reusable jackets use book colors and original geometric artwork, with visible completion captions. The navigation rail becomes a keyboard-accessible drawer on mobile. Jacket motion and the 230 ms book-opening transition respect reduced motion.
+
+Stage 1 covers the dashboard, shared navigation and bookshelf. The production release stays blocked on the 43 high image findings recorded above.

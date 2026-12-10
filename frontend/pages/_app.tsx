@@ -1,6 +1,8 @@
 import type { AppProps } from "next/app"
 import { useEffect } from "react"
 import Script from "next/script"
+import "@fontsource-variable/manrope"
+import "@fontsource-variable/newsreader"
 import "../styles/preview.css"
 import "leaflet/dist/leaflet.css"
 import "../styles/travel.css"

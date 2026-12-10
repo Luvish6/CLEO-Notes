@@ -129,3 +129,10 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 - Exact-image Classic and React desktop/mobile checks, Auth, private PDFs, secure cookies, request limits, travel, study, offline recovery, and SQLite backup, attachment hash and rollback passed. The 210,644,289-byte image reached HTTPS readiness in 5.67 s and used 53.64 MiB after smoke. Nine authenticated library requests measured 2.8 ms median and 3.1 ms maximum. These are single-run measurements.
 - Trivy reported 43 high, 59 medium, 70 low and 17 unknown findings. All 43 high rows were original Debian OS findings with no reported fix. Thirteen original pairs disappeared and no new high or critical pairs appeared. No secret matches were found in the scan or 13 archived layers. The audit step and job correctly failed on the remaining vulnerabilities.
 - The [artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/48539299810/artifacts/16402277736) includes unmodified Trivy JSON. The ZIP checksum was verified and the raw JSON was retained at the gitignored local path `data/image-advisories/trivy-raw-48539299810.json`. Hosted Supabase container checks and provider restore were outside this run.
+
+## Premium UI, Stage 1
+
+- Next.js production build and static export passed.
+- The local Edge suite passed on disposable SQLite for React and Classic desktop and mobile workflows, registration, capture, photos, filing, theme, export, account deletion, private PDF upload and download, Travel Book, and offline recovery.
+- The demo dashboard returned zero violations on the tested axe WCAG 2.0 and 2.1 A/AA rules in both themes at 1440 × 1000 and 390 × 844. Keyboard book opening moved focus to main, reduced motion disabled the transition, and Escape closed the mobile drawer and restored focus. The tested viewports had no horizontal overflow.
+- Before and after captures use the same synthetic demo library and viewports. Stage 1 did not rerun the Docker verification. The previous image audit still blocks production release.

@@ -244,7 +244,7 @@ async function travelWorkflow(browser) {
     if(process.env.LINK_NOTES_SCREENSHOTS)await page.screenshot({path:'data/travel-mobile.png',fullPage:true})
     await page.reload()
     await page.getByRole('button',{name:'Toggle navigation'}).click()
-    await page.getByRole('button',{name:'Kyoto by foot',exact:true}).click()
+    await page.getByRole('navigation',{name:'Your books'}).getByRole('button',{name:'Kyoto by foot',exact:true}).click()
     await page.getByRole('button',{name:'Itinerary',exact:true}).click()
     await page.getByRole('region',{name:'Day 1 itinerary'}).getByRole('listitem').first().getByText('Kyoto Station').waitFor()
     await page.getByRole('region',{name:'Day 2 itinerary'}).getByText('Fushimi Inari',{exact:true}).waitFor()

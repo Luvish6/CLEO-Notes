@@ -57,20 +57,28 @@ export function Dashboard({library, go, open, save, toggle}: {
   const date = [now.getFullYear(),now.getMonth()+1,now.getDate()].map(value => String(value).padStart(2,"0")).join("-")
   const focus = tasks.filter(task => !task.done && (task.priority === "high" || !!task.due && task.due <= date))
     .sort((a,b) => (a.due || "9999").localeCompare(b.due || "9999")).slice(0,3)
-  return <>
-    <div className="intro"><span className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</span>
-      <h1>Welcome, {user.name.split(" ")[0]}.</h1></div>
-    <section className="hero cleo-capture"><h2>Quick Save</h2>
-      <Form text="Save link" reset submit={async data => { await save(fields(data,"url")); }}>
-        <input name="url" aria-label="URL to save" type="url" maxLength={2048} required placeholder="Paste a link to save it to Smart Inbox" />
-      </Form>
-    </section>
-    <div className="stats">{stats.map(([label,total]) => <div key={label}><strong>{total}</strong><small>{label}</small></div>)}</div>
-    <div className="dashboard"><div className="stack">
-      <section><Heading text="Your books" action={<button onClick={() => open({type:"book"})}>+ New book</button>}/>
-        {active.length ? <Bookshelf books={active.slice(0,4)} items={items}
-          open={id => go({page:active.find(book => book.id === id)?.travel_destination ? "travel" : "book",id})}/> :
-          <Empty>Create a book for the sources you want to keep together.</Empty>}</section>
+  return <div className="library-dashboard">
+    <div className="desk-intro">
+      <div className="desk-heading">
+        <time dateTime={date}>{now.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</time>
+        <h1>Welcome, {user.name.split(" ")[0]}.</h1>
+      </div>
+      <section className="cleo-capture">
+        <div><h2>Quick Save</h2><p>Send a link to Smart Inbox.</p></div>
+        <Form text="Save link" reset submit={async data => { await save(fields(data,"url")); }}>
+          <input name="url" aria-label="URL to save" type="url" maxLength={2048} required placeholder="Paste a URL" />
+        </Form>
+      </section>
+    </div>
+    <dl className="desk-stats">{stats.map(([label,total]) => <div key={label}><dt>{label}</dt><dd>{total}</dd></div>)}</dl>
+    <section className="desk-shelf"><Heading text="Your books" action={<div className="actions">
+      {active.length > 4 && <button onClick={() => go({page:"books"})}>View all books</button>}
+      <button className="primary" onClick={() => open({type:"book"})}>+ New book</button>
+    </div>}/>
+      {active.length ? <Bookshelf books={active.slice(0,4)} items={items}
+        open={id => go({page:active.find(book => book.id === id)?.travel_destination ? "travel" : "book",id})}/> :
+        <Empty>Create a book for the sources you want to keep together.</Empty>}</section>
+    <div className="desk-activity"><div className="stack">
       <section><Heading text="Recent saves" action={<button onClick={() => go({page:"items"})}>View all</button>}/>
         <ItemList items={items.slice(0,5)} open={open} empty="Saved links, notes and photos will appear here."/></section>
     </div><div className="stack">
@@ -81,7 +89,7 @@ export function Dashboard({library, go, open, save, toggle}: {
       <section><Heading text="Upcoming tasks" action={<button onClick={() => go({page:"tasks"})}>View tasks</button>}/>
         <Tasks rows={upcoming} open={open} toggle={toggle}/></section>
     </div></div>
-  </>
+  </div>
 }
 
 export function Browse({items, book, title, inbox, go, open, focusSearch}: {

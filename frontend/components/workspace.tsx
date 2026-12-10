@@ -29,6 +29,8 @@ export function Workspace() {
   const [pdfEnabled,setPdfEnabled] = useState(false)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const main = useRef<HTMLElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const navigationPanel = useRef<HTMLElement>(null)
   const browseItems = useMemo(() => {
     const items = library?.items ?? []
     return destination.page === "book" ? items.filter(item => item.book === destination.id) :
@@ -58,11 +60,30 @@ export function Workspace() {
     document.documentElement.classList.toggle("dark",dark)
   }, [dark])
 
+  useEffect(() => {
+    if (mobile) navigationPanel.current?.querySelector<HTMLElement>(".drawer-close")?.focus()
+  }, [mobile])
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 851px)")
+    function sync(event: MediaQueryListEvent) {
+      if (event.matches) setMobile(false)
+    }
+    desktop.addEventListener("change",sync)
+    return () => desktop.removeEventListener("change",sync)
+  }, [])
+
   const signedIn = !!library
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       const target = event.target
       if (!signedIn || popup || event.isComposing || (target instanceof HTMLElement && target.closest("input,textarea,select,[contenteditable]"))) return
+      if (event.key === "Escape" && mobile) {
+        event.preventDefault()
+        setMobile(false)
+        menuButton.current?.focus()
+        return
+      }
       if (event.key === "/" || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")) {
         event.preventDefault();setMobile(false);setFocusSearch(true);setDestination({page:"items"})
       } else if (event.key.toLowerCase() === "n" && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -71,7 +92,7 @@ export function Workspace() {
     }
     document.addEventListener("keydown",keyboard)
     return () => document.removeEventListener("keydown",keyboard)
-  }, [popup,signedIn])
+  }, [popup,signedIn,mobile])
 
   async function changed(message = "") {
     const updated = await api<Library>("library")
@@ -82,8 +103,10 @@ export function Workspace() {
 
   function go(to: Destination) {
     setMobile(false);setFocusSearch(false);setDestination(to)
-    window.scrollTo(0,0);main.current?.focus({preventScroll:true})
+    window.scrollTo(0,0)
+    requestAnimationFrame(() => main.current?.focus({preventScroll:true}))
   }
+  function closeNavigation() {setMobile(false);menuButton.current?.focus()}
   function search() {go({page:"items"});setFocusSearch(true);requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Search saved items"]')?.focus())}
   function signOut() {setLibrary(null);setPopup(null);setDestination({page:"home"});setSignup(false);announce("")}
   async function guarded(action: () => Promise<void>) {
@@ -136,37 +159,44 @@ export function Workspace() {
   const openBook = (id: number) => go({page:library.books.find(entry => entry.id === id)?.travel_destination ? "travel" : "book",id})
   const popupKey = popup ? [popup.type,"id" in popup ? popup.id : "",popup.type === "capture" ? popup.kind : ""].join("/") : ""
   return <div className="layout cleo-workspace">
-    <aside id="workspace-nav" className={mobile ? "open" : ""}>
-      <Brand/>
+    {mobile && <div className="drawer-shade" aria-hidden="true" onClick={closeNavigation}/>}
+    <aside id="workspace-nav" ref={navigationPanel} className={mobile ? "open" : ""}>
+      <div className="nav-brand"><Brand/>
+        <button type="button" className="mobile drawer-close" aria-label="Close navigation" onClick={closeNavigation}>×</button>
+      </div>
       <nav className="nav" aria-label="Workspace">{navigation.map(([key,icon,title]) =>
         <button key={key} aria-current={page === key ? "page" : undefined} onClick={() => go({page:key})}>
           <span className="icon" aria-hidden="true">{icon}</span>{title}</button>)}
-        <a className="offline-nav" href="/capture/">Offline capture</a>
+        <a className="offline-nav" href="/capture/"><span className="icon" aria-hidden="true">◔</span>Offline capture</a>
       </nav>
-      <div className="nav cleo-side-books"><span className="eyebrow">Your books</span>
-        {activeBooks.slice(0,7).map(entry => <button key={entry.id} onClick={() => openBook(entry.id)}>{entry.title}</button>)}
-        <button onClick={() => setPopup({type:"book"})}>+ New book</button>
-      </div>
+      <nav className="nav cleo-side-books" aria-label="Your books"><p>Your books</p>
+        {activeBooks.slice(0,7).map(entry => <button key={entry.id}
+          aria-current={(page === "book" || page === "travel") && id === entry.id ? "page" : undefined}
+          onClick={() => openBook(entry.id)}><span className={`nav-book-mark ${entry.color}`} aria-hidden="true"/><span>{entry.title}</span></button>)}
+        <button className="nav-add-book" onClick={() => {setMobile(false);setPopup({type:"book"})}}>+ New book</button>
+      </nav>
       <div className="nav aside-foot"><button aria-current={page === "settings" ? "page" : undefined}
-        onClick={() => go({page:"settings"})}>⚙ Settings</button></div>
+        onClick={() => go({page:"settings"})}><span className="icon" aria-hidden="true">⚙</span>Settings</button></div>
     </aside>
-    <div><header>
-      <button className="mobile" aria-label="Toggle navigation" aria-expanded={mobile} aria-controls="workspace-nav"
-        onClick={() => setMobile(!mobile)}>☰</button>
+    <div className="workspace-body"><header className="workspace-bar">
+      <button ref={menuButton} className="mobile" aria-label="Toggle navigation" aria-expanded={mobile} aria-controls="workspace-nav"
+        onClick={() => setMobile(!mobile)}><span aria-hidden="true">☰</span></button>
       <strong className="crumb">{sectionTitle}</strong>
-      <div className="actions"><button onClick={search}>⌕ Search</button>
+      <div className="actions workspace-actions" inert={mobile || undefined}><button type="button" onClick={search}><span aria-hidden="true">⌕</span> Search</button>
         <button className="primary" onClick={() => setPopup({type:"capture",kind:"link"})}>+ Save</button>
-        <button className="mint" aria-label={`${accountInitials}, Account settings`} onClick={() => go({page:"settings"})}>{accountInitials}</button></div>
+        <button className="account-mark" aria-label={`${accountInitials}, Account settings`} onClick={() => go({page:"settings"})}>{accountInitials}</button></div>
     </header>
-    <main className="content" id="main" tabIndex={-1} ref={main}>
+    <main className="content" id="main" tabIndex={-1} ref={main} inert={mobile || undefined}>
       {page === "home" && <Dashboard library={library} go={go} open={setPopup} save={quickSave} toggle={toggle}/>}
       {page === "books" && <><Heading text="My Books" main action={<button className="primary" onClick={() => setPopup({type:"book"})}>+ New book</button>}/>
         {activeBooks.length ? <Bookshelf books={activeBooks} items={library.items} open={openBook}/> : <Empty>Create your first book to organize saved sources.</Empty>}
         {!!archivedBooks.length && <><h2 className="cleo-spaced">Archived</h2><Bookshelf books={archivedBooks} items={library.items} open={openBook}/></>}</>}
-      {(page === "book" || page === "inbox" || page === "items") && <Browse key={page+"/"+(id||0)} items={browseItems} inbox={page === "inbox"}
-        book={page === "book" ? book : undefined} title={sectionTitle || "Book unavailable"} go={go} open={setPopup} focusSearch={focusSearch}/>}
-      {page === "travel" && (book?.travel_destination ? <TravelBook key={book.id} book={book} go={go} open={setPopup}/> :
-        <Empty>This Travel Book is unavailable.</Empty>)}
+      {(page === "book" || page === "inbox" || page === "items") && <div key={page+"/"+(id||0)} className={page === "book" ? "book-opening" : undefined}>
+        <Browse items={browseItems} inbox={page === "inbox"} book={page === "book" ? book : undefined}
+          title={sectionTitle || "Book unavailable"} go={go} open={setPopup} focusSearch={focusSearch}/>
+      </div>}
+      {page === "travel" && <div key={id} className="book-opening">{book?.travel_destination ? <TravelBook book={book} go={go} open={setPopup}/> :
+        <Empty>This Travel Book is unavailable.</Empty>}</div>}
       {page === "ask" && <Ask key={id || 0} books={library.books} scope={id} open={setPopup}/>}
       {page === "tasks" && <><Heading text="Tasks" main action={<button className="primary" onClick={() => setPopup({type:"task"})}>+ New task</button>}/>
         <Tasks rows={library.tasks} open={setPopup} toggle={toggle}/></>}
