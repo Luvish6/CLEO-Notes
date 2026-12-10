@@ -176,10 +176,12 @@ def router(db, account):
             conn.execute("BEGIN")
             own_book(conn, account(conn,request)["id"], book)
             places = conn.execute(
-                """SELECT p.*,s.excerpt,i.id AS item,i.title AS source_title,COALESCE(i.source_url,i.url) AS source_url
+                """SELECT p.id,p.book,p.suggestion,p.name,p.category,p.notes,p.visited,p.rating,
+                          p.latitude,p.longitude,p.map_reference,p.coordinate_source,
+                          s.excerpt,i.id AS item,i.title AS source_title,COALESCE(i.source_url,i.url) AS source_url
                    FROM travel_places p LEFT JOIN travel_suggestions s ON p.suggestion=s.id
                    LEFT JOIN items i ON s.item=i.id
-                   WHERE p.book=? ORDER BY p.name COLLATE NOCASE, p.id""", (book,),
+                   WHERE p.book=? ORDER BY lower(p.name), p.id""", (book,),
             )
             suggestions = conn.execute(
                 """SELECT s.id,s.name,s.category,s.excerpt,i.id AS item,i.title AS source_title,
@@ -206,7 +208,7 @@ def router(db, account):
             additions = [(book, row["id"], name, name.casefold(), category, excerpt)
                          for row in rows for name,category,excerpt in mentions(row["content"],row["title"],row["metadata_description"])]
             cursor = conn.executemany(
-                """INSERT INTO travel_suggestions(book,item,name,name_key,category,excerpt) VALUES(?,?,?,?,?,?)
+                """INSERT INTO travel_suggestions(book,item,name,name_key,category,excerpt,status) VALUES(?,?,?,?,?,?,'pending')
                    ON CONFLICT(book,item,name_key) DO NOTHING""", additions,
             )
             return {"added":cursor.rowcount}
@@ -234,8 +236,8 @@ def router(db, account):
                 conn.execute("UPDATE travel_suggestions SET status='confirmed' WHERE id=? AND book=?", (body.suggestion,book))
             identifier = conn.execute(
                 """INSERT INTO travel_places(book,suggestion,name,category,notes,visited,rating,latitude,longitude,map_reference,coordinate_source)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (book,body.suggestion,*values),
-            ).lastrowid
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING id""", (book,body.suggestion,*values),
+            ).fetchone()[0]
             return {"id":identifier}
 
     @routes.put(BASE + "/places/{place}", status_code=204)

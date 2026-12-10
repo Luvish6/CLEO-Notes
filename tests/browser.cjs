@@ -1,11 +1,12 @@
 const assert = require('node:assert/strict')
 const { chromium } = require(process.env.LINK_NOTES_PLAYWRIGHT || 'playwright')
 const base = process.env.LINK_NOTES_TEST_URL || 'http://127.0.0.1:8766'
+const timeout = (localDefault) => Number(process.env.LINK_NOTES_BROWSER_TIMEOUT_MS || localDefault)
 
 async function workflow(browser, path, suffix) {
   const page = await browser.newPage({viewport:{width:1440,height:1000}})
   try {
-    page.setDefaultTimeout(8000)
+    page.setDefaultTimeout(timeout(8000))
     const errors = []
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message) })
     await page.goto(base+path)
@@ -70,7 +71,7 @@ async function workflow(browser, path, suffix) {
 
 async function accountWorkflow(browser) {
   const page = await browser.newPage({viewport:{width:1200,height:900}})
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(timeout(8000))
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   const password = 'verified-test-password'
@@ -166,7 +167,7 @@ async function travelWorkflow(browser) {
   const errors = []
   const tiles = []
   const liveMap = process.env.CLEO_TEST_LIVE_MAP === '1'
-  page.setDefaultTimeout(10000)
+  page.setDefaultTimeout(timeout(10000))
   page.on('pageerror', error => errors.push(error.message))
   page.on('request', request => {
     if (request.url().startsWith('https://tile.openstreetmap.org/')) tiles.push(request.headers().referer)
@@ -259,7 +260,7 @@ async function travelWorkflow(browser) {
 async function offlineWorkflow(browser) {
   const context = await browser.newContext({viewport:{width:390,height:844}})
   const page = await context.newPage()
-  page.setDefaultTimeout(12000)
+  page.setDefaultTimeout(timeout(12000))
   const errors = []
   page.on('pageerror',error => errors.push(error.message))
   const original = {email:'offline@example.test',password:'offline-test-password',name:'Offline tester'}

@@ -77,3 +77,13 @@ Use the same snapshot and identity map. Rollback verifies rows and file hashes, 
 - [ ] **SQLite rollback.** Retain the previous application artifact and verified backup. If health or ownership checks fail, stop writes, preserve a copy of the current database, and determine whether the prior artifact accepts its schema. If a restore is needed, reconcile writes after the backup before reopening traffic.
 - [x] **Disposable Supabase rehearsal.** Hosted Auth, PostgREST, private Storage, isolation, retry, reconciliation, rollback and cleanup passed on 2026-12-10.
 - [ ] **Supabase cutover gate.** Verify runtime adapters in staging, keep server credentials out of browser assets, and define how to reconcile writes before switching back to SQLite. Obtain separate approval before any production migration.
+
+## Opt-in Supabase runtime
+
+SQLite remains the default. To run the optional backend on the disposable project, install `requirements-migration.txt` alongside the application dependencies. Apply `migrations/runtime/001_supabase_runtime.sql` after the two rehearsed PostgreSQL migrations. Startup checks for the runtime schema. It does not apply migrations.
+
+Set `LINK_NOTES_BACKEND=supabase` for the FastAPI process only. Set `LINK_NOTES_SUPABASE_PROJECT_REF` to the disposable project reference and provide `LINK_NOTES_SUPABASE_URL`, `LINK_NOTES_SUPABASE_PUBLIC_KEY`, `LINK_NOTES_SUPABASE_SECRET_KEY`, `LINK_NOTES_SUPABASE_DSN`, and `LINK_NOTES_SUPABASE_DB_CA` as server environment variables. Use the same origin URL, keys, Session pooler URI and CA described in the rehearsal table. The runtime uses `verify-full`; keep SSL enforcement enabled on the project as well.
+
+React and Classic keep their existing cookie and API paths. The browser holds an opaque session cookie. A private database table holds Auth tokens, and FastAPI verifies access tokens with Supabase Auth and serializes refresh. Workspace writes run under a non-login role with account-scoped RLS. Attachments are served through the existing API after both row ownership and private Storage authorization checks. A durable queue retries cleanup for deleted and interrupted uploads.
+
+For runtime rollback, stop the Supabase-backed process, remove its Supabase environment settings, and restart with `LINK_NOTES_BACKEND=sqlite` and the pre-existing `LINK_NOTES_DB` path. Keep the databases as independent stores. Data written while using Supabase stays in Supabase. Any later reconciliation or production cutover requires a separate plan and approval.

@@ -3,6 +3,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -28,13 +29,30 @@ from pydantic import BaseModel, Field, SecretStr
 
 ROOT = Path(__file__).parent
 DATABASE = Path(os.getenv("LINK_NOTES_DB", ROOT / "data/link-notes.sqlite3"))
+BACKEND = os.getenv("LINK_NOTES_BACKEND", "sqlite")
+if BACKEND not in {"sqlite", "supabase"}:
+    raise RuntimeError("LINK_NOTES_BACKEND must be sqlite or supabase.")
+SUPABASE = None
+if BACKEND == "supabase":
+    from supabase_runtime import SupabaseRuntime, utc_stamp
+    SUPABASE = SupabaseRuntime()
 COOKIE = "link_notes_session"
 CAPTURE_COOKIE = "cleo_capture_scope"
 DAY = 86400
 COLORS = ("rose", "blue", "mint", "sand")
 ITEM_COLUMNS = "id,book,kind,title,url,platform,content,provenance,summary,tags,state,favorite,job,created,review_at,review_step,mime,source_url,thumbnail_mime,metadata_description,ocr_text"
 rate = RateLimit()
-app = FastAPI(lifespan=lifespan_for(os.getenv('LINK_NOTES_METADATA') == '1', lambda: metadata_worker(db, extractive)))
+def background_work():
+    if SUPABASE:
+        SUPABASE.clean_objects()
+    if os.getenv("LINK_NOTES_METADATA") == "1":
+        try:
+            metadata_worker(db, extractive, storage=SUPABASE)
+        except HTTPException:
+            logging.getLogger(__name__).warning("Metadata processing will retry on the next worker iteration.")
+
+
+app = FastAPI(lifespan=lifespan_for(bool(SUPABASE) or os.getenv("LINK_NOTES_METADATA") == "1", background_work))
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 preview = ROOT / "frontend/out"
 has_frontend = (preview / "index.html").is_file()
@@ -44,6 +62,10 @@ if has_frontend:
 
 @contextmanager
 def db():
+    if SUPABASE:
+        with SUPABASE.db() as conn:
+            yield conn
+        return
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DATABASE, timeout=10)
     connection.row_factory = sqlite3.Row
@@ -57,6 +79,10 @@ def db():
 
 def initialize():
     with db() as conn:
+        if SUPABASE:
+            if not conn.execute("select to_regclass('cleo_runtime.sessions')").fetchone()[0]:
+                raise RuntimeError("Apply the Supabase runtime migration before enabling this backend.")
+            return
         conn.execute("BEGIN IMMEDIATE")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         for migration in sorted((ROOT / "migrations").glob("[0-9][0-9][0-9].sql")):
@@ -237,13 +263,38 @@ def issue_session(conn, response, owner):
     now = int(time.time())
     conn.execute("DELETE FROM sessions WHERE expires<=?", (now,))
     conn.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), owner, now + 14 * DAY))
+    set_session_cookies(response, token, capture_scope(conn, owner))
+
+
+def set_session_cookies(response, token, scope):
     response.set_cookie(COOKIE, token, max_age=14 * DAY, httponly=True, samesite="strict",
                         secure=os.getenv("LINK_NOTES_SECURE_COOKIE") == "1")
-    set_capture_cookie(response, capture_scope(conn, owner), 14 * DAY)
+    set_capture_cookie(response, scope, 14 * DAY)
+
+
+def hosted_session(conn, response, owner, tokens):
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    conn.execute("DELETE FROM sessions WHERE expires<=?", (now,))
+    conn.execute("""INSERT INTO sessions(token,owner,expires,access_token,refresh_token,access_expires)
+                    VALUES(?,?,?,?,?,?)""",
+                 (digest(token),owner,now+14*DAY,tokens["access_token"],tokens["refresh_token"],tokens["expires_at"]))
+    set_session_cookies(response,token,capture_scope(conn,owner))
 
 
 def account(conn, request):
     token = request.cookies.get(COOKIE, "")
+    if SUPABASE:
+        if not token:
+            raise HTTPException(401, "Sign in to continue.")
+        if not hasattr(request.state, "supabase_account"):
+            request.state.supabase_account = SUPABASE.session(digest(token))
+        owner,email,access = request.state.supabase_account
+        conn.scope(owner,write=request.method not in {"GET","HEAD","OPTIONS"})
+        row = conn.execute("select runtime_id,name from profiles where owner=?", (owner,)).fetchone()
+        if not row:
+            raise HTTPException(401, "Sign in to continue.")
+        return {"id":owner,"public_id":row["runtime_id"],"email":email,"name":row["name"]}
     user = conn.execute(
         "SELECT u.id,u.email,u.name FROM sessions s JOIN users u ON s.owner=u.id WHERE s.token=? AND s.expires>?",
         (digest(token), time.time()),
@@ -258,6 +309,18 @@ def register(body: Credentials, response: Response):
     email = body.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(422, "Enter a valid email address.")
+    if SUPABASE:
+        owner = SUPABASE.create_user(email,body.password)
+        try:
+            tokens = SUPABASE.tokens("password",{"email":email,"password":body.password})
+            with db() as conn:
+                identifier = conn.execute("insert into profiles(owner,name) values(?,?) returning runtime_id",
+                                          (owner,body.name.strip() or email.split("@")[0])).fetchone()[0]
+                hosted_session(conn,response,owner,tokens)
+        except Exception:
+            SUPABASE.delete_user(owner)
+            raise
+        return {"id":identifier}
     salt = secrets.token_bytes(16)
     try:
         with db() as conn:
@@ -271,6 +334,16 @@ def register(body: Credentials, response: Response):
 
 @app.post("/api/login")
 def login(body: Credentials, response: Response):
+    if SUPABASE:
+        tokens = SUPABASE.tokens("password",{"email":body.email.strip().lower(),"password":body.password})
+        user = SUPABASE.verified_user(tokens["access_token"])
+        owner = str(UUID(user["id"]))
+        with db() as conn:
+            row = conn.execute("select runtime_id from profiles where owner=?", (owner,)).fetchone()
+            if not row:
+                raise HTTPException(401, "Sign in to continue.")
+            hosted_session(conn,response,owner,tokens)
+        return {"id":row[0]}
     with db() as conn:
         row = conn.execute("SELECT id,password FROM users WHERE email=?", (body.email.strip().lower(),)).fetchone()
         salt, stored = row["password"].split(":") if row else ("00" * 16, "0" * 128)
@@ -292,7 +365,12 @@ def logout(request: Request, response: Response):
 @app.delete("/api/account", status_code=204)
 def delete_account(request: Request, response: Response):
     with db() as conn:
-        conn.execute("DELETE FROM users WHERE id=?", (account(conn, request)["id"],))
+        owner = account(conn, request)["id"]
+        if not SUPABASE:
+            conn.execute("DELETE FROM users WHERE id=?", (owner,))
+    if SUPABASE:
+        SUPABASE.delete_user(owner)
+        SUPABASE.clean_objects()
     response.delete_cookie(COOKIE)
     response.delete_cookie(CAPTURE_COOKIE)
 
@@ -303,11 +381,16 @@ def capture_context(request: Request, response: Response):
         owner = account(conn, request)["id"]
         scope = capture_scope(conn, owner)
         if request.cookies.get(CAPTURE_COOKIE) != scope:
-            expires = conn.execute("SELECT expires FROM sessions WHERE token=? AND owner=?",
-                                   (digest(request.cookies.get(COOKIE, "")), owner)).fetchone()
+            if SUPABASE:
+                with db() as private:
+                    expires = private.execute("SELECT expires FROM sessions WHERE token=? AND owner=?",
+                                              (digest(request.cookies.get(COOKIE, "")),owner)).fetchone()
+            else:
+                expires = conn.execute("SELECT expires FROM sessions WHERE token=? AND owner=?",
+                                       (digest(request.cookies.get(COOKIE, "")),owner)).fetchone()
             if expires:
                 set_capture_cookie(response, scope, max(0, int(expires[0] - time.time())))
-        books = conn.execute("SELECT id,title FROM books WHERE owner=? AND archived=0 ORDER BY title,id",(owner,))
+        books = conn.execute("SELECT id,title FROM books WHERE owner=? AND NOT archived ORDER BY title,id",(owner,))
         return {"scope":scope,"books":list(map(dict,books))}
 
 
@@ -324,12 +407,19 @@ def library(request: Request):
         owner = user["id"]
         books = conn.execute("SELECT * FROM books WHERE owner=? ORDER BY pinned DESC,id DESC", (owner,))
         items = conn.execute(f"SELECT {ITEM_COLUMNS} FROM items WHERE owner=? ORDER BY created DESC,id DESC", (owner,))
-        tasks = conn.execute("SELECT * FROM tasks WHERE owner=? ORDER BY done,due,id DESC", (owner,))
-        return {"user": user, "books": list(map(dict, books)), "items": list(map(dict, items)),
-                "tasks": list(map(dict, tasks)), "review_days": review_days(conn,owner)}
+        tasks = conn.execute("SELECT * FROM tasks WHERE owner=? ORDER BY done,due NULLS FIRST,id DESC", (owner,))
+        books,tasks = list(map(dict,books)),list(map(dict,tasks))
+        if SUPABASE:
+            user["id"] = user.pop("public_id")
+            for row in [*books,*tasks]:
+                row["owner"] = user["id"]
+        return {"user": user, "books": books, "items": list(map(dict, items)),
+                "tasks": tasks, "review_days": review_days(conn,owner)}
 
 
 def review_days(conn, owner):
+    if SUPABASE:
+        return tuple(conn.execute("SELECT review_days FROM profiles WHERE owner=?", (owner,)).fetchone()[0])
     raw = conn.execute("SELECT review_days FROM users WHERE id=?", (owner,)).fetchone()[0]
     return tuple(map(int, raw.split(",")))
 
@@ -341,7 +431,10 @@ def set_review_days(body: ReviewSettings, request: Request):
         raise HTTPException(422, "Choose three increasing day offsets from 1 to 365.")
     with db() as conn:
         owner = account(conn, request)["id"]
-        conn.execute("UPDATE users SET review_days=? WHERE id=?", (",".join(map(str,body.days)), owner))
+        if SUPABASE:
+            conn.execute("UPDATE profiles SET review_days=?::smallint[] WHERE owner=?", (list(body.days),owner))
+        else:
+            conn.execute("UPDATE users SET review_days=? WHERE id=?", (",".join(map(str,body.days)), owner))
 
 
 def book_values(book):
@@ -359,8 +452,8 @@ def book_values(book):
 def create_book(body: Book, request: Request):
     with db() as conn:
         return {"id": conn.execute("""INSERT INTO books(title,description,color,pinned,archived,icon,travel_destination,owner)
-                                     VALUES(?,?,?,?,?,COALESCE(?,''),COALESCE(?,''),?)""",
-                                  (*book_values(body), account(conn, request)["id"])).lastrowid}
+                                     VALUES(?,?,?,?,?,COALESCE(?,''),COALESCE(?,''),?) RETURNING id""",
+                                  (*book_values(body), account(conn, request)["id"])).fetchone()[0]}
 
 
 @app.put("/api/books/{identifier}", status_code=204)
@@ -481,11 +574,13 @@ def capture(body: Capture, request: Request):
             owner = account(conn, request)["id"]
             if body.book is not None:
                 owned(conn, "books", owner, body.book)
-            existing = conn.execute(
-                """SELECT id FROM items WHERE owner=? AND
-                   (file_hash=? OR (file_hash IS NULL AND kind=? AND attachment=?))
-                   ORDER BY id LIMIT 1""", (owner,file_hash,body.kind,data)
-            ).fetchone()
+            if SUPABASE:
+                existing = conn.execute("SELECT id FROM items WHERE owner=? AND file_hash=?", (owner,file_hash)).fetchone()
+            else:
+                existing = conn.execute(
+                    """SELECT id FROM items WHERE owner=? AND
+                       (file_hash=? OR (file_hash IS NULL AND kind=? AND attachment=?))
+                       ORDER BY id LIMIT 1""", (owner,file_hash,body.kind,data)).fetchone()
             if existing:
                 return {"id":existing["id"],"duplicate":True}
         if body.kind == "pdf":
@@ -514,28 +609,38 @@ def capture(body: Capture, request: Request):
                 return {"id":receipt["item"],"duplicate":bool(receipt["duplicate"]),"replayed":True}
         if body.book is not None:
             owned(conn, "books", owner, body.book)
-        cursor = conn.execute(
-            """INSERT INTO items(owner,book,kind,title,url,platform,content,provenance,summary,tags,
-                                  created,review_at,mime,attachment,job,file_hash,source_url)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
-            (owner,body.book,body.kind,title,url,platform,content,provenance,extractive(content),
-             ", ".join(ai.suggested_tags(content)),now,now + review_days(conn,owner)[0] * DAY,mime,data,job,file_hash,source_url),
-        )
-        if cursor.rowcount == 0:
+        review_at = now + review_days(conn,owner)[0] * DAY
+        values = (owner,body.book,body.kind,title,url,platform,content,provenance,extractive(content),
+                  ", ".join(ai.suggested_tags(content)))
+        if SUPABASE:
+            key,checksum = SUPABASE.store(owner,mime,data)
+            inserted = conn.execute(
+                """INSERT INTO items(owner,book,kind,title,url,platform,content,provenance,summary,tags,
+                      created,review_at,mime,attachment_key,attachment_sha256,job,file_hash,source_url)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id""",
+                (*values,utc_stamp(now),utc_stamp(review_at),mime,key,checksum,job,file_hash,source_url)).fetchone()
+        else:
+            inserted = conn.execute(
+                """INSERT INTO items(owner,book,kind,title,url,platform,content,provenance,summary,tags,
+                      created,review_at,mime,attachment,job,file_hash,source_url)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id""",
+                (*values,now,review_at,mime,data,job,file_hash,source_url)).fetchone()
+        if not inserted:
             duplicate = conn.execute(
                 "SELECT id,content FROM items WHERE owner=? AND (url=? OR file_hash=?)",(owner,url,file_hash)
             ).fetchone()
             if client_id:
                 if content and content != duplicate["content"]:
                     raise HTTPException(409, "This URL is already saved. Change the capture to a note to keep your text.")
-                conn.execute("INSERT INTO capture_receipts VALUES(?,?,?,?,?)",(owner,client_id,payload_digest,duplicate["id"],1))
+                conn.execute("INSERT INTO capture_receipts VALUES(?,?,?,?,?)",(owner,client_id,payload_digest,duplicate["id"],True))
             return {"id":duplicate["id"],"duplicate":True}
+        identifier = inserted[0]
         if pages:
-            conn.executemany("INSERT INTO pdf_pages VALUES(?,?,?)",
-                             [(cursor.lastrowid,page["page"],page["text"]) for page in pages if page["text"]])
+            conn.executemany("INSERT INTO pdf_pages(item_id,page,text) VALUES(?,?,?)",
+                             [(identifier,page["page"],page["text"]) for page in pages if page["text"]])
         if client_id:
-            conn.execute("INSERT INTO capture_receipts VALUES(?,?,?,?,?)",(owner,client_id,payload_digest,cursor.lastrowid,0))
-        return {"id":cursor.lastrowid,"duplicate":False}
+            conn.execute("INSERT INTO capture_receipts VALUES(?,?,?,?,?)",(owner,client_id,payload_digest,identifier,False))
+        return {"id":identifier,"duplicate":False}
 
 
 @app.patch("/api/items/{identifier}", status_code=204)
@@ -584,24 +689,31 @@ def delete_item(identifier: int, request: Request):
 @app.get("/api/items/{identifier}/attachment")
 def attachment(identifier: int, request: Request):
     with db() as conn:
-        row = conn.execute("SELECT mime,attachment FROM items WHERE id=? AND owner=?",
-                           (identifier, account(conn, request)["id"])).fetchone()
-        if not row or not row["attachment"]:
+        owner = account(conn, request)["id"]
+        row = blob_row(conn,request,identifier,owner,"attachment","mime")
+        if not row or not row["blob"]:
             raise HTTPException(404, "Attachment unavailable.")
         headers = {"Content-Disposition":'attachment; filename="saved.pdf"'} if row["mime"] == "application/pdf" else {}
-        return Response(row["attachment"], media_type=row["mime"], headers=headers)
+        return Response(row["blob"], media_type=row["mime"], headers=headers)
+
+
+def blob_row(conn,request,identifier,owner,field,columns):
+    selection = f"{field}_key,{field}_sha256" if SUPABASE else f"{field} AS blob"
+    row = conn.execute(f"SELECT {columns},{selection} FROM items WHERE id=? AND owner=?", (identifier,owner)).fetchone()
+    if row and SUPABASE:
+        row["blob"] = SUPABASE.read(row[f"{field}_key"],row[f"{field}_sha256"],
+                                    token=request.state.supabase_account[2])
+    return row
 
 
 @app.post("/api/items/{identifier}/ocr",status_code=204)
 def screenshot_ocr(identifier: int, request: Request):
     with db() as conn:
         owner = account(conn, request)["id"]
-        row = conn.execute(
-            "SELECT kind,content,attachment,ocr_text FROM items WHERE id=? AND owner=?",(identifier,owner)
-        ).fetchone()
+        row = blob_row(conn,request,identifier,owner,"attachment","kind,content,ocr_text")
     if not row:
         raise HTTPException(404,"This item could not be found.")
-    if row["kind"] != "photo" or not row["attachment"]:
+    if row["kind"] != "photo" or not row["blob"]:
         raise HTTPException(422,"OCR requires a saved screenshot.")
     if row["ocr_text"]:
         return
@@ -609,7 +721,7 @@ def screenshot_ocr(identifier: int, request: Request):
     if not engine:
         raise HTTPException(409,"Install local Tesseract with English language data to use screenshot OCR.")
     try:
-        text = documents.read_screenshot(row["attachment"],engine)
+        text = documents.read_screenshot(row["blob"],engine)
     except ValueError as error:
         raise HTTPException(422,str(error)) from None
     caption = row["content"].strip()
@@ -682,11 +794,11 @@ def retry_metadata(identifier: int, request: Request):
 @app.get("/api/items/{identifier}/thumbnail")
 def item_thumbnail(identifier: int, request: Request):
     with db() as conn:
-        row = conn.execute("SELECT thumbnail,thumbnail_mime FROM items WHERE id=? AND owner=?",
-                           (identifier, account(conn, request)["id"])).fetchone()
-    if not row or not row["thumbnail"]:
+        owner = account(conn, request)["id"]
+        row = blob_row(conn,request,identifier,owner,"thumbnail","thumbnail_mime")
+    if not row or not row["blob"]:
         raise HTTPException(404, "Thumbnail unavailable.")
-    return Response(row["thumbnail"], media_type=row["thumbnail_mime"])
+    return Response(row["blob"], media_type=row["thumbnail_mime"])
 
 
 @app.post("/api/items/{identifier}/review/{action}", status_code=204)
@@ -702,18 +814,22 @@ def review(identifier: int, action: str, request: Request):
         if action == "done":
             conn.execute("UPDATE items SET state='done' WHERE id=? AND owner=?", (identifier, owner))
         elif action == "snooze":
-            conn.execute("UPDATE items SET review_at=? WHERE id=? AND owner=?", (int(time.time()) + DAY, identifier, owner))
+            conn.execute("UPDATE items SET review_at=? WHERE id=? AND owner=?", (db_stamp(int(time.time()) + DAY), identifier, owner))
         else:
             step = min(3, step + 1)
             offset = review_days(conn,owner)[min(step,2)]
             conn.execute("UPDATE items SET review_step=?,review_at=? WHERE id=? AND owner=?",
-                         (step, max(row["created"] + offset * DAY, int(time.time()) + DAY), identifier, owner))
+                         (step, db_stamp(max(row["created"] + offset * DAY, int(time.time()) + DAY)), identifier, owner))
+
+
+def db_stamp(epoch):
+    return utc_stamp(epoch) if SUPABASE else epoch
 
 
 def scoped_items(conn, owner, book=None):
     return [dict(row) for row in conn.execute(
-        f"SELECT {ITEM_COLUMNS} FROM items WHERE owner=? AND (? IS NULL OR book=?) ORDER BY id DESC",
-        (owner, book, book),
+        f"SELECT {ITEM_COLUMNS} FROM items WHERE owner=?" + (" AND book=?" if book is not None else "") + " ORDER BY id DESC",
+        (owner,book) if book is not None else (owner,),
     )]
 
 
@@ -730,6 +846,8 @@ def ask(body: Question, request: Request):
         page = None
         if row["kind"] == "pdf":
             with db() as conn:
+                if SUPABASE:
+                    conn.scope(owner)
                 sources = conn.execute(
                     """SELECT p.page,p.text FROM pdf_pages p JOIN items i ON i.id=p.item_id
                        WHERE p.item_id=? AND i.owner=? ORDER BY p.page""",(row["id"],owner)
@@ -771,7 +889,7 @@ def inbox_suggestions(request: Request):
     with db() as conn:
         owner = account(conn, request)["id"]
         books = [dict(row) for row in conn.execute(
-            "SELECT id,title,description FROM books WHERE owner=? AND archived=0 ORDER BY id", (owner,)
+            "SELECT id,title,description FROM books WHERE owner=? AND NOT archived ORDER BY id", (owner,)
         )]
         inbox = conn.execute(
             "SELECT id,title,content,tags FROM items WHERE owner=? AND book IS NULL ORDER BY id DESC LIMIT 100", (owner,)
@@ -795,7 +913,7 @@ def item_insights(identifier: int, request: Request):
         owned(conn, "items", owner, identifier)
         items = scoped_items(conn, owner)
         books = [dict(row) for row in conn.execute(
-            "SELECT id,title,description FROM books WHERE owner=? AND archived=0", (owner,)
+            "SELECT id,title,description FROM books WHERE owner=? AND NOT archived", (owner,)
         )]
     item = next(row for row in items if row["id"] == identifier)
     result = ai.analyze(db, owner, item)
@@ -880,8 +998,8 @@ def grade_study(identifier: int, body: StudyResponse, request: Request):
         correct = body.answer == card["answer"] if quiz else None
         conn.execute(
             """INSERT INTO study_progress(book,owner,question,attempts,correct,reviews) VALUES(?,?,?,?,?,?)
-               ON CONFLICT(owner,book,question) DO UPDATE SET attempts=attempts+excluded.attempts,
-               correct=correct+excluded.correct,reviews=reviews+excluded.reviews""",
+               ON CONFLICT(owner,book,question) DO UPDATE SET attempts=study_progress.attempts+excluded.attempts,
+               correct=study_progress.correct+excluded.correct,reviews=study_progress.reviews+excluded.reviews""",
             (identifier,owner,card["id"],int(quiz),int(bool(correct)),int(not quiz)),
         )
         progress = conn.execute(
@@ -894,9 +1012,9 @@ def grade_study(identifier: int, body: StudyResponse, request: Request):
 @app.post("/api/tasks", status_code=201)
 def create_task(body: Task, request: Request):
     with db() as conn:
-        identifier = conn.execute("INSERT INTO tasks(owner,title,due,done,priority) VALUES(?,?,?,?,?)",
-                                  (account(conn, request)["id"], body.title.strip(), body.due.isoformat() if body.due else "",
-                                   body.done,body.priority or "normal")).lastrowid
+        identifier = conn.execute("INSERT INTO tasks(owner,title,due,done,priority) VALUES(?,?,?,?,?) RETURNING id",
+                                  (account(conn, request)["id"],body.title.strip(),db_due(body.due),
+                                   body.done,body.priority or "normal")).fetchone()[0]
         return {"id": identifier}
 
 
@@ -906,7 +1024,11 @@ def edit_task(identifier: int, body: Task, request: Request):
         owner = account(conn, request)["id"]
         owned(conn, "tasks", owner, identifier)
         conn.execute("UPDATE tasks SET title=?,due=?,done=?,priority=COALESCE(?,priority) WHERE id=? AND owner=?",
-                     (body.title.strip(), body.due.isoformat() if body.due else "", body.done,body.priority,identifier,owner))
+                     (body.title.strip(), db_due(body.due), body.done,body.priority,identifier,owner))
+
+
+def db_due(due):
+    return due if SUPABASE else due.isoformat() if due else ""
 
 
 @app.delete("/api/tasks/{identifier}", status_code=204)
@@ -919,21 +1041,41 @@ def delete_task(identifier: int, request: Request):
 
 @app.post("/api/demo", status_code=201)
 def demo(response: Response):
-    from demo import BOOKS, SAVES
-    now = int(time.time())
+    if SUPABASE:
+        email = secrets.token_hex(12) + "@demo.invalid"
+        password = secrets.token_urlsafe(24)
+        owner = SUPABASE.create_user(email,password)
+        try:
+            tokens = SUPABASE.tokens("password",{"email":email,"password":password})
+            with db() as conn:
+                identifier = conn.execute("INSERT INTO profiles(owner,name) VALUES(?,?) RETURNING runtime_id",
+                                          (owner,"Alex · Demo")).fetchone()[0]
+                hosted_session(conn,response,owner,tokens)
+                conn.scope(owner,write=True)
+                seed_demo(conn,owner)
+        except Exception:
+            SUPABASE.delete_user(owner)
+            raise
+        return {"id":identifier}
     with db() as conn:
         owner = conn.execute("INSERT INTO users(email,name,password) VALUES(?,?,?)",
                              (secrets.token_hex(12) + "@demo.invalid", "Alex · Demo", "00" * 16 + ":" + "0" * 128)).lastrowid
-        books = [conn.execute("INSERT INTO books(title,description,color,owner,pinned) VALUES(?,?,?,?,?)",
-                              (*entry, owner, index == 0)).lastrowid for index, entry in enumerate(BOOKS)]
-        for book, title, content, tags, state, hours in SAVES:
-            created = now - hours * 3600
-            conn.execute(
-                """INSERT INTO items(owner, book, kind, title, platform, content, provenance, summary, tags, state, created, review_at)
-                   VALUES(?,?,'note',?,'Note',?,'note',?,?,?,?,?)""",
-                (owner, books[book] if book is not None else None, title, content, extractive(content), tags, state, created, created + DAY),
-            )
-        conn.execute("INSERT INTO tasks(owner,title,due) VALUES(?,?,?)",
-                     (owner, "Practice an interview story", date.fromtimestamp(now + 3 * DAY).isoformat()))
+        seed_demo(conn,owner)
         issue_session(conn, response, owner)
-    return {"id": owner}
+    return {"id":owner}
+
+
+def seed_demo(conn,owner):
+    from demo import BOOKS, SAVES
+    now = int(time.time())
+    books = [conn.execute("INSERT INTO books(title,description,color,owner,pinned) VALUES(?,?,?,?,?) RETURNING id",
+                          (*entry,owner,index == 0)).fetchone()[0] for index,entry in enumerate(BOOKS)]
+    for book,title,content,tags,state,hours in SAVES:
+        created = now - hours * 3600
+        conn.execute(
+            """INSERT INTO items(owner,book,kind,title,platform,content,provenance,summary,tags,state,created,review_at)
+               VALUES(?,?,'note',?,'Note',?,'note',?,?,?,?,?)""",
+            (owner,books[book] if book is not None else None,title,content,extractive(content),tags,state,
+             db_stamp(created),db_stamp(created+DAY)))
+    conn.execute("INSERT INTO tasks(owner,title,due) VALUES(?,?,?)",
+                 (owner,"Practice an interview story",db_due(date.fromtimestamp(now+3*DAY))))

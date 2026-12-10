@@ -141,20 +141,29 @@ def model_json(config, system, data):
 def cached(db, owner, identity, build):
     key = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
     with db() as conn:
+        if hasattr(conn,"scope"):
+            conn.scope(owner)
         row = conn.execute("SELECT payload FROM ai_cache WHERE owner=? AND cache_key=?", (owner, key)).fetchone()
     if row:
         return json.loads(row[0])
     value = build()
     with db() as conn:
+        if hasattr(conn,"scope"):
+            conn.scope(owner,write=True)
+            account_exists = "SELECT 1 FROM profiles WHERE owner=?"
+            cache_row,retain_limit = "cache_key",9223372036854775807
+        else:
+            account_exists = "SELECT 1 FROM users WHERE id=?"
+            cache_row,retain_limit = "rowid",-1
         conn.execute(
-            """INSERT INTO ai_cache(owner,cache_key,payload,created)
-               SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=?)
+            f"""INSERT INTO ai_cache(owner,cache_key,payload,created)
+               SELECT ?,?,?,? WHERE EXISTS({account_exists})
                ON CONFLICT(owner,cache_key) DO NOTHING""",
             (owner,key,json.dumps(value,ensure_ascii=False),int(time.time()),owner),
         )
-        conn.execute("""DELETE FROM ai_cache WHERE owner=? AND rowid IN (
-            SELECT rowid FROM ai_cache WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT -1 OFFSET 256
-        )""", (owner,owner))
+        conn.execute(f"""DELETE FROM ai_cache WHERE owner=? AND {cache_row} IN (
+            SELECT {cache_row} FROM ai_cache WHERE owner=? ORDER BY created DESC,{cache_row} DESC LIMIT ? OFFSET 256
+        )""", (owner,owner,retain_limit))
     return value
 
 
