@@ -47,3 +47,5 @@ The multi-stage release Dockerfile packages both frontends and both backends. Th
 The one-time GitHub Actions run built the exact Linux image and passed SQLite verification. The OS and dependency scan reported 56 high-severity findings and zero secrets. The workflow now propagates the scanner's failure. A new run requires authorization and should follow vulnerability triage.
 
 The advisory inventory reproduced all 56 historical rows from the recorded base digest. The candidate Dockerfile requires the published Trixie fixes for six binaries and removes `mount`. A fresh Linux build and audit remain pending approval.
+
+The approved hardened image run confirmed package versions, regressions and removal of 13 historical high findings. The scanner still blocks release on 43 high findings without a reported Trixie fix. The raw report is retained locally and in the run artifact.

@@ -72,7 +72,7 @@ Use the same snapshot and identity map. Rollback verifies rows and file hashes, 
 ## Release checklist
 
 - [x] **Release image and SQLite verification.** GitHub Actions built the exact image and passed loopback browser, HTTPS, security and SQLite recovery checks.
-- [ ] **Image vulnerability gate.** The first run reported 56 high-severity findings and no secrets. The Trixie hardening targets 13 historical rows through package upgrades and removal. The remaining 43 had no Trixie fix at triage. Authorize a fresh exact-image scan before release. [Advisory inventory](SECURITY.md#release-image-advisory-triage)
+- [ ] **Image vulnerability gate.** The exact hardened image removed 13 of the original 56 high findings. The other 43 still fail the gate and have no published Trixie fix in the scan. [Advisory inventory](SECURITY.md#release-image-advisory-triage)
 - [ ] **Deployment configuration.** Before public exposure, confirm HTTPS, Secure session cookies, trusted proxy and host configuration, ingress body limits, network egress controls, rate limits, and abuse monitoring. Keep metadata and hosted AI gated. Audit the exact release dependency set and obtain approval before deployment.
 - [x] **Synthetic SQLite backup.** Native staging restored a separate snapshot with matching counts, integrity, foreign keys and attachment hash. Its authenticated PDF download worked.
 - [x] **SQLite image backup and restore.** The exact image passed backup, integrity and attachment hash checks, separate restore, and rollback to the original container.
@@ -96,6 +96,8 @@ For runtime rollback, stop the Supabase-backed process, remove its Supabase envi
 The **Verify release image** Actions workflow builds the image on the standard public Ubuntu runner using synthetic SQLite data. It runs browser and HTTPS checks, rehearses backup and rollback, records runtime metrics, and audits the image and archived layers. The `release-image-verification` artifact contains concise text reports for three days. The image, SQLite files, TLS keys and raw scanner output stay on the runner. Hosted Supabase container testing and provider restore require separate approval.
 
 GitHub requires the workflow on the default branch for **Run workflow**. The feature branch also recognizes the single authorized `verify-release-image-20261210` tag, which triggers verification without modifying `main`. Ordinary branch pushes do not trigger the workflow. [GitHub workflow triggers](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
+The separate authorized tag `verify-release-hardened-20261210` selected the follow-up workflow, which pinned its image build and regression source to `f809172`. Its report includes the original-baseline comparison and raw Trivy JSON after credential checks. Both verification tags remain fixed to their recorded workflow commits.
 
 Use an approved Linux Docker Engine host or Docker Desktop with the WSL 2 backend on Windows. On Windows, enable WSL 2 with `wsl --install` under your workstation's software policy, restart when requested, and launch Docker Desktop. Confirm `docker info` reports a reachable Linux engine. Docker and WSL 2 were unavailable on the verification host. [Docker Desktop setup](https://docs.docker.com/desktop/setup/install/windows-install/)
 
