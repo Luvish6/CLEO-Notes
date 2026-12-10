@@ -9,8 +9,20 @@ COPY frontend/pages ./pages
 COPY frontend/styles ./styles
 RUN npm run build && test -s out/index.html
 
-FROM python:3.12-slim
+FROM python:3.12-slim-trixie
 WORKDIR /srv/link-notes
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        libc-bin libc6 libssl3t64 openssl openssl-provider-legacy libzstd1 \
+    && apt-get purge -y mount \
+    && rm -rf /var/lib/apt/lists/* \
+    && minimum() { dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$1")" ge "$2"; } \
+    && minimum libc-bin 2.41-12+deb13u6 \
+    && minimum libc6 2.41-12+deb13u6 \
+    && minimum libssl3t64 3.5.10-1~deb13u1 \
+    && minimum openssl 3.5.10-1~deb13u1 \
+    && minimum openssl-provider-legacy 3.5.10-1~deb13u1 \
+    && minimum libzstd1 1.5.7+dfsg-1+deb13u1
 COPY requirements.txt requirements-migration.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-migration.txt \
     && useradd --create-home --uid 10001 app

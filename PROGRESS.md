@@ -45,3 +45,5 @@ The opt-in Supabase runtime uses server-side Auth sessions, owner-scoped Postgre
 The multi-stage release Dockerfile packages both frontends and both backends. The assembled native payload passed local staging, HTTPS, backup and browser checks. The exact image, its OS and layer audit, and private staging network verification await a Docker host.
 
 The one-time GitHub Actions run built the exact Linux image and passed SQLite verification. The OS and dependency scan reported 56 high-severity findings and zero secrets. The workflow now propagates the scanner's failure. A new run requires authorization and should follow vulnerability triage.
+
+The advisory inventory reproduced all 56 historical rows from the recorded base digest. The candidate Dockerfile requires the published Trixie fixes for six binaries and removes `mount`. A fresh Linux build and audit remain pending approval.

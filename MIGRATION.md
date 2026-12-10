@@ -72,7 +72,7 @@ Use the same snapshot and identity map. Rollback verifies rows and file hashes, 
 ## Release checklist
 
 - [x] **Release image and SQLite verification.** GitHub Actions built the exact image and passed loopback browser, HTTPS, security and SQLite recovery checks.
-- [ ] **Image vulnerability gate.** Triage the Linux image advisories, apply supported fixes and authorize another verification run. The first run reported 56 high-severity findings and no secrets. The follow-up workflow propagates the audit exit status.
+- [ ] **Image vulnerability gate.** The first run reported 56 high-severity findings and no secrets. The Trixie hardening targets 13 historical rows through package upgrades and removal. The remaining 43 had no Trixie fix at triage. Authorize a fresh exact-image scan before release. [Advisory inventory](SECURITY.md#release-image-advisory-triage)
 - [ ] **Deployment configuration.** Before public exposure, confirm HTTPS, Secure session cookies, trusted proxy and host configuration, ingress body limits, network egress controls, rate limits, and abuse monitoring. Keep metadata and hosted AI gated. Audit the exact release dependency set and obtain approval before deployment.
 - [x] **Synthetic SQLite backup.** Native staging restored a separate snapshot with matching counts, integrity, foreign keys and attachment hash. Its authenticated PDF download worked.
 - [x] **SQLite image backup and restore.** The exact image passed backup, integrity and attachment hash checks, separate restore, and rollback to the original container.
