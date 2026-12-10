@@ -95,3 +95,17 @@ The unpacked MV3 extension ran in an isolated Edge profile. Tests covered page m
 - A forced refresh of the real Auth session succeeded under two concurrent API requests. A tampered access token was denied. PDF hashes and byte downloads agreed, and both the same-origin API and direct Storage rejected another account's access. A deliberately interrupted upload was swept from private Storage using the database cleanup queue.
 - The opt-in startup left a seeded SQLite file byte-for-byte intact. Switching back to SQLite reopened and authenticated against the saved fixture.
 - All 25 SQLite API tests, the Next.js production export, and Classic/React desktop and mobile Edge regressions passed. The hosted Edge run initially exceeded the local action timeout, then passed with a 30-second budget, including PDF, study, travel and offline recovery. Final hosted counts confirmed zero synthetic Auth accounts, app records, sessions, cache entries, pending storage cleanup entries and private objects.
+
+## Release packaging and native staging verification
+
+- Docker, Podman, and WSL 2 were unavailable. A clean npm lockfile install and Next.js export passed. A locally assembled FastAPI payload with both frontends passed 26 SQLite API tests, and Classic/React desktop and mobile Edge regression passed including private PDF, study, Travel Books and offline recovery. A targeted hosted Edge pass verified Classic desktop, React mobile and session continuity.
+- Both backends passed local HTTPS, root redirect, authentication, Secure/HttpOnly/SameSite session cookies, trusted Host and same-origin scheme checks, oversized/chunked body rejection, rate limiting even with untrusted forwarded headers, private PDFs and offline replay. Hosted PostgreSQL TLS on both hops passed. Synthetic hosted accounts and objects were removed.
+- SQLite backup and restore took 0.02 s on the synthetic fixture, with matching table counts, integrity, foreign keys and SHA-256 attachment hash. The restored app served the original authenticated PDF. After the hosted run, the original SQLite file was unchanged and reopened successfully.
+- npm audit and pip-audit reported zero known vulnerabilities. The assembled payload and export contained none of the configured credentials, project reference or private files. The OS and container layers were outside this audit.
+
+| Windows native staging | Cold readiness | Working set after smoke | Library latency, median / max of 9 |
+| --- | --- | --- | --- |
+| SQLite | 1.17 s | 54.8 MiB | 18 / 22 ms |
+| Disposable Supabase | 4.01 s | 68.2 MiB | 3,241 / 3,381 ms |
+
+The assembled application files totaled 0.932 MiB, including a 0.743 MiB React export. These measurements exclude the runtime interpreter, dependencies and image layers. Exact image build and metrics, image security scanning, ingress and egress policies, and a separate Supabase provider restore remain pending.

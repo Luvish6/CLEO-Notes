@@ -23,6 +23,7 @@ from runtime import RateLimit, lifespan_for, metadata_worker
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
@@ -122,7 +123,7 @@ async def same_origin(request, call_next):
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
         if request.headers.get("sec-fetch-site") == "cross-site" or (
-            origin and urlsplit(origin).netloc != request.headers.get("host")
+            origin and origin != f"{request.url.scheme}://{request.headers.get('host')}"
         ):
             return Response(status_code=403)
         if request.headers.get("transfer-encoding"):
@@ -139,6 +140,11 @@ async def same_origin(request, call_next):
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
+
+
+allowed_hosts = [host.strip() for host in os.getenv("LINK_NOTES_ALLOWED_HOSTS", "").split(",") if host.strip()]
+if allowed_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts, www_redirect=False)
 
 
 @app.get("/")

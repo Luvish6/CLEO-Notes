@@ -124,6 +124,11 @@ class Workflows(unittest.TestCase):
         a.call("/api/account", method="DELETE", expected=204)
         a.call("/api/library", expected=401)
 
+    def test_mutations_require_the_same_origin_scheme(self):
+        client = Client(self.application)
+        client.call("/api/demo", method="POST", expected=403, headers={"Origin":"https://localhost"})
+        client.call("/api/demo", method="POST", expected=201, headers={"Origin":"http://localhost"})
+
     def test_upload_tasks_and_failed_metadata(self):
         client = Client(self.application)
         client.call("/api/demo", method="POST", expected=201)

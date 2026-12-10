@@ -41,3 +41,5 @@ On 2026-12-10 the authorized hosted preflight verified both API keys and an empt
 The corrected DSN and hosted rehearsal passed. The committed fixture resumed after the Data API checkpoint, and the five-minute Auth token was rejected after natural expiry. All synthetic accounts, app rows and objects were removed. SQLite remains the default. Runtime adapters and cutover are separate work.
 
 The opt-in Supabase runtime uses server-side Auth sessions, owner-scoped PostgreSQL queries, and verified private Storage downloads. The disposable project passed the hosted API workflows and storage recovery checks. Backend rollback reopened the unchanged synthetic SQLite database. No real data was moved.
+
+The multi-stage release Dockerfile packages both frontends and both backends. The assembled native payload passed local staging, HTTPS, backup and browser checks. The exact image, its OS and layer audit, and private staging network verification await a Docker host.
