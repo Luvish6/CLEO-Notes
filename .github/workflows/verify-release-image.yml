@@ -1,0 +1,67 @@
+name: Verify release image
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - verify-release-image-20261210
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # Standard hosted Linux runners are free for this public repository.
+    if: ${{ github.repository == 'Luvish6/CLEO-Notes' && github.event.repository.private == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RELEASE_IMAGE: cleo-notes:verification
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build the release image
+        id: build
+        run: |
+          report_dir="$RUNNER_TEMP/cleo-report"
+          mkdir -p "$report_dir"
+          echo "REPORT_DIR=$report_dir" >> "$GITHUB_ENV"
+          docker build --pull --tag "$RELEASE_IMAGE" .
+          docker image inspect --format 'Image ID {{.Id}}, size {{.Size}} bytes' "$RELEASE_IMAGE" | tee "$report_dir/image.txt"
+
+      - name: Install the browser test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cleo-browser" --no-audit --no-fund playwright@1.65.2
+          "$RUNNER_TEMP/cleo-browser/node_modules/.bin/playwright" install --with-deps chromium
+          echo "LINK_NOTES_PLAYWRIGHT=$RUNNER_TEMP/cleo-browser/node_modules/playwright" >> "$GITHUB_ENV"
+
+      - name: Verify SQLite image and browser workflows
+        run: |
+          python3 -u tools/verify_release_image.py "$RELEASE_IMAGE" | tee "$REPORT_DIR/checks.txt"
+
+      - name: Audit the built image and layers
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          docker image inspect "$RELEASE_IMAGE" >/dev/null
+          scan_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz' \
+            --output "$scan_dir/trivy.tar.gz"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $scan_dir/trivy.tar.gz" | sha256sum --check --status
+          tar -xzf "$scan_dir/trivy.tar.gz" -C "$scan_dir" trivy
+          docker image save --output "$scan_dir/image.tar" "$RELEASE_IMAGE"
+          "$scan_dir/trivy" image --input "$scan_dir/image.tar" --scanners vuln,secret \
+            --image-config-scanners secret --list-all-pkgs --format json --output "$scan_dir/scan.json" --quiet --timeout 8m
+          python3 -u tools/audit_release_image.py "$scan_dir/image.tar" "$scan_dir/scan.json" | tee "$REPORT_DIR/audit.txt"
+
+      - name: Upload concise verification reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-image-verification
+          path: ${{ runner.temp }}/cleo-report/*.txt
+          if-no-files-found: warn
+          retention-days: 3

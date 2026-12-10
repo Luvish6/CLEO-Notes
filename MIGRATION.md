@@ -91,6 +91,10 @@ For runtime rollback, stop the Supabase-backed process, remove its Supabase envi
 
 ## Reproduce the exact image checks
 
+The **Verify release image** Actions workflow builds the image on the standard public Ubuntu runner using synthetic SQLite data. It runs browser and HTTPS checks, rehearses backup and rollback, records runtime metrics, and audits the image and archived layers. The `release-image-verification` artifact contains concise text reports for three days. The image, SQLite files, TLS keys and raw scanner output stay on the runner. Hosted Supabase container testing and provider restore require separate approval.
+
+GitHub requires the workflow on the default branch for **Run workflow**. The feature branch also recognizes the single authorized `verify-release-image-20261210` tag, which triggers verification without modifying `main`. Ordinary branch pushes do not trigger the workflow. [GitHub workflow triggers](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
 Use an approved Linux Docker Engine host or Docker Desktop with the WSL 2 backend on Windows. On Windows, enable WSL 2 with `wsl --install` under your workstation's software policy, restart when requested, and launch Docker Desktop. Confirm `docker info` reports a reachable Linux engine. Docker and WSL 2 were unavailable on the verification host. [Docker Desktop setup](https://docs.docker.com/desktop/setup/install/windows-install/)
 
 Run from the repository root. Keep the image local and use a scratch database inside the container.
