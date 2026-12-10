@@ -71,10 +71,12 @@ Use the same snapshot and identity map. Rollback verifies rows and file hashes, 
 
 ## Release checklist
 
-- [ ] **Release image.** The multi-stage Dockerfile packages the Next.js export and Classic assets with FastAPI and both backends. Build and test the exact image in isolated staging. Local bundle results are recorded in TEST_REPORT.md.
+- [x] **Release image and SQLite verification.** GitHub Actions built the exact image and passed loopback browser, HTTPS, security and SQLite recovery checks.
+- [ ] **Image vulnerability gate.** Triage the Linux image advisories, apply supported fixes and authorize another verification run. The first run reported 56 high-severity findings and no secrets. The follow-up workflow propagates the audit exit status.
 - [ ] **Deployment configuration.** Before public exposure, confirm HTTPS, Secure session cookies, trusted proxy and host configuration, ingress body limits, network egress controls, rate limits, and abuse monitoring. Keep metadata and hosted AI gated. Audit the exact release dependency set and obtain approval before deployment.
 - [x] **Synthetic SQLite backup.** Native staging restored a separate snapshot with matching counts, integrity, foreign keys and attachment hash. Its authenticated PDF download worked.
-- [ ] **Staging backup and restore.** Repeat against the release image. For Supabase, use a separate authorized restore destination and reconcile Auth identities, PostgreSQL rows and private objects. Protect backups with restricted access and retention controls. Record snapshot and recovery times.
+- [x] **SQLite image backup and restore.** The exact image passed backup, integrity and attachment hash checks, separate restore, and rollback to the original container.
+- [ ] **Supabase staging backup and restore.** Use a separate authorized restore destination and reconcile Auth identities, PostgreSQL rows and private objects. Protect backups with restricted access and retention controls. Record snapshot and recovery times.
 - [ ] **SQLite rollback.** Retain the previous application artifact and verified backup. If health or ownership checks fail, stop writes, preserve a copy of the current database, and determine whether the prior artifact accepts its schema. If a restore is needed, reconcile writes after the backup before reopening traffic.
 - [x] **Disposable Supabase rehearsal.** Hosted Auth, PostgREST, private Storage, isolation, retry, reconciliation, rollback and cleanup passed on 2026-12-10.
 - [ ] **Supabase cutover gate.** Verify runtime adapters in staging, keep server credentials out of browser assets, and define how to reconcile writes before switching back to SQLite. Obtain separate approval before any production migration.

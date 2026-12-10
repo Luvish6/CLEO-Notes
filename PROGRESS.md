@@ -43,3 +43,5 @@ The corrected DSN and hosted rehearsal passed. The committed fixture resumed aft
 The opt-in Supabase runtime uses server-side Auth sessions, owner-scoped PostgreSQL queries, and verified private Storage downloads. The disposable project passed the hosted API workflows and storage recovery checks. Backend rollback reopened the unchanged synthetic SQLite database. No real data was moved.
 
 The multi-stage release Dockerfile packages both frontends and both backends. The assembled native payload passed local staging, HTTPS, backup and browser checks. The exact image, its OS and layer audit, and private staging network verification await a Docker host.
+
+The one-time GitHub Actions run built the exact Linux image and passed SQLite verification. The OS and dependency scan reported 56 high-severity findings and zero secrets. The workflow now propagates the scanner's failure. A new run requires authorization and should follow vulnerability triage.

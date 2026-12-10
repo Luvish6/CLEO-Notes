@@ -55,7 +55,7 @@ def main(archive, report):
     if not {"os-pkgs", "lang-pkgs"} <= coverage:
         raise SystemExit("Trivy did not report both OS and language package coverage.")
     by_severity = Counter()
-    severe_ids = set()
+    severe_issues = set()
     secrets = 0
     for result in results:
         secrets += len(result.get("Secrets") or [])
@@ -64,12 +64,16 @@ def main(archive, report):
             by_severity[severity] += 1
             identifier = issue.get("VulnerabilityID", "")
             if severity in {"HIGH", "CRITICAL"} and re.fullmatch(r"[A-Za-z0-9-]{1,50}", identifier):
-                severe_ids.add(identifier)
+                package, installed, fixed = (
+                    value if re.fullmatch(r"[A-Za-z0-9_.:+~,-]{1,110}", value) else "unreported"
+                    for value in (issue.get(field) or "" for field in ("PkgName","InstalledVersion","FixedVersion"))
+                )
+                severe_issues.add((identifier,package,installed,fixed))
     print(f"Scanned {layers} archived layers and image configuration.")
     print(f"Credential or private-file findings: Trivy={secrets}; layer check={layer_findings}.")
     print("OS and runtime dependency vulnerabilities: " + (", ".join(f"{k}={v}" for k,v in sorted(by_severity.items())) or "none reported"))
-    if severe_ids:
-        print("HIGH/CRITICAL advisories: " + ", ".join(sorted(severe_ids)))
+    for identifier, package, installed, fixed in sorted(severe_issues):
+        print(f"HIGH/CRITICAL {identifier}: {package} {installed}; fix: {fixed}")
     if secrets or layer_findings or by_severity["HIGH"] or by_severity["CRITICAL"]:
         raise SystemExit("Image audit flagged credentials, private files, or a HIGH/CRITICAL vulnerability.")
 

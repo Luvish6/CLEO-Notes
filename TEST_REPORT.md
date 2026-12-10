@@ -109,3 +109,10 @@ The unpacked MV3 extension ran in an isolated Edge profile. Tests covered page m
 | Disposable Supabase | 4.01 s | 68.2 MiB | 3,241 / 3,381 ms |
 
 The assembled application files totaled 0.932 MiB, including a 0.743 MiB React export. These measurements exclude the runtime interpreter, dependencies and image layers. Exact image build and metrics, image security scanning, ingress and egress policies, and a separate Supabase provider restore remain pending.
+
+## Exact Linux release image verification
+
+- The public repository qualified for the free standard Ubuntu runner. The authorized tag triggered one [GitHub Actions run](https://github.com/Luvish6/CLEO-Notes/actions/runs/48534952295), with no change to main. The exact image measured 183,280,469 bytes. HTTPS became ready in 3.16 s on the first start. Docker reported 53.77 MiB after smoke tests. Nine authenticated library requests measured 4.2 ms median and 4.6 ms maximum.
+- The image passed React and Classic desktop/mobile Chromium workflows, root routing, login, private PDF and offline recovery. HTTPS, session cookie flags, Host and origin rejection, oversized/chunked body rejection, rate limiting, SQLite integrity and foreign keys, backup and restore, attachment SHA-256, and original-container rollback passed.
+- Trivy and the archived-layer check found zero credential or private-file matches across 12 layers and the image configuration. The OS and dependency scan reported 56 high findings across 15 advisory IDs, 88 medium, 90 low, 17 unknown and zero critical. Treat the audit as failed. GitHub displayed success because the default shell let `tee` hide the failing scanner summary. The workflow now uses explicit Bash with pipeline failure handling and lists affected packages. The correction was validated locally without moving the tag or triggering a second run.
+- The [report artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/48534952295/artifacts/16400882046) contains the concise image, checks and audit reports. Hosted Supabase container testing, provider restore and private staging network controls remain open.
