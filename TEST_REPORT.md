@@ -136,3 +136,11 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 - The local Edge suite passed on disposable SQLite for React and Classic desktop and mobile workflows, registration, capture, photos, filing, theme, export, account deletion, private PDF upload and download, Travel Book, and offline recovery.
 - The demo dashboard returned zero violations on the tested axe WCAG 2.0 and 2.1 A/AA rules in both themes at 1440 × 1000 and 390 × 844. Keyboard book opening moved focus to main, reduced motion disabled the transition, and Escape closed the mobile drawer and restored focus. The tested viewports had no horizontal overflow.
 - Before and after captures use the same synthetic demo library and viewports. Stage 1 did not rerun the Docker verification. The previous image audit still blocks production release.
+
+- The local review launch rebuilt the React export from b60ffe3. Chrome loaded the seeded dashboard in light and dark, opened Placement Prep from the shelf, and returned Home. The server used isolated SQLite and loopback port 8000. The checkout matched its upstream tracking ref. DNS prevented a fresh GitHub check.
+
+## Premium UI, Stage 1 refinement
+
+- The Next.js production export and all 26 SQLite API tests passed. Edge passed the Classic and React desktop and mobile workflows, including React quick capture, PDF uploads, Travel Books and offline recovery.
+- Inspected four synthetic demo screenshots at 1440 × 1000 and 390 × 844. The tested axe WCAG 2.0 and 2.1 A/AA rules returned zero violations in each theme and viewport. Both layouts passed the horizontal overflow check.
+- Verified opening an in-progress item from Continue reading, opening a book by keyboard, main focus on navigation, the hinged motion with the default preference, suppression under reduced motion, and mobile navigation focus restoration after Escape.

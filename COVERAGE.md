@@ -20,3 +20,6 @@
 
 - Local Edge coverage includes React and Classic desktop and mobile flows, private PDF upload and download, Travel Book, and offline replay with deduplication and account switching.
 - Focused dashboard checks cover desktop and mobile in light and dark, keyboard book opening, drawer Escape and focus return, reduced motion, and horizontal overflow.
+
+- The local review launch exercised the Chrome desktop dashboard, sidebar, four synthetic book covers, both themes, and opening Placement Prep from its cover.
+- The Stage 1 refinement covers the smaller responsive shelf, reading progress, Continue reading, keyboard opening, reduced motion, and drawer focus return. Continue reading uses saved item status within the active account and requires no history storage.

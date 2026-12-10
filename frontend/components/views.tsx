@@ -50,6 +50,11 @@ export function Dashboard({library, go, open, save, toggle}: {
 }) {
   const {books, items, tasks, user} = library
   const active = books.filter(book => !book.archived)
+  const activeById = new Map(active.map(book => [book.id, book]))
+  const reading = items.flatMap(item => {
+    const book = item.book === null ? undefined : activeById.get(item.book)
+    return item.state === "read" && book ? [{item, book}] : []
+  }).slice(0,3)
   const stats = [["Saved items",items.length],["Books",active.length],["Unread",items.filter(item => item.state === "unread").length],
     ["Completed",items.filter(item => item.state === "done").length]]
   const upcoming = tasks.filter(task => !task.done && task.due).sort((a,b) => a.due.localeCompare(b.due)).slice(0,3)
@@ -64,7 +69,7 @@ export function Dashboard({library, go, open, save, toggle}: {
         <h1>Welcome, {user.name.split(" ")[0]}.</h1>
       </div>
       <section className="cleo-capture">
-        <div><h2>Quick Save</h2><p>Send a link to Smart Inbox.</p></div>
+        <div className="capture-heading"><h2>Quick Save</h2><p>To Smart Inbox</p></div>
         <Form text="Save link" reset submit={async data => { await save(fields(data,"url")); }}>
           <input name="url" aria-label="URL to save" type="url" maxLength={2048} required placeholder="Paste a URL" />
         </Form>
@@ -79,6 +84,13 @@ export function Dashboard({library, go, open, save, toggle}: {
         open={id => go({page:active.find(book => book.id === id)?.travel_destination ? "travel" : "book",id})}/> :
         <Empty>Create a book for the sources you want to keep together.</Empty>}</section>
     <div className="desk-activity"><div className="stack">
+      {reading.length > 0 && <section className="desk-reading">
+        <Heading text="Continue reading"/>
+        <ul>{reading.map(({item, book}) => <li key={item.id}><button onClick={() => open({type:"item",id:item.id})}>
+          <span className={`nav-book-mark ${book.color}`} aria-hidden="true"/>
+          <span className="reading-label"><strong>{item.title}</strong><small>{book.title}</small></span>
+        </button></li>)}</ul>
+      </section>}
       <section><Heading text="Recent saves" action={<button onClick={() => go({page:"items"})}>View all</button>}/>
         <ItemList items={items.slice(0,5)} open={open} empty="Saved links, notes and photos will appear here."/></section>
     </div><div className="stack">

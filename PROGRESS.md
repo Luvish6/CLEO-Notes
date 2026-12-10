@@ -55,3 +55,7 @@ The approved hardened image run confirmed package versions, regressions and remo
 The React dashboard now leads with the bookshelf. Newsreader sets the editorial hierarchy and Manrope carries navigation and controls. Both fonts are bundled locally. Paper, ink and leaf tokens anchor the light and dark themes. Reusable jackets use book colors and original geometric artwork, with visible completion captions. The navigation rail becomes a keyboard-accessible drawer on mobile. Jacket motion and the 230 ms book-opening transition respect reduced motion.
 
 Stage 1 covers the dashboard, shared navigation and bookshelf. The production release stays blocked on the 43 high image findings recorded above.
+
+The Stage 1 React preview was rebuilt and opened locally in Chrome for visual review with the built-in synthetic demo and a separate SQLite database.
+
+Stage 1 refinement reduces the greeting and jacket scale, adds woven covers and a hinged page-turn transition, and separates the shelf from the desk in both themes. Continue reading uses existing in-progress items from active books. Stage 2 awaits visual approval.
