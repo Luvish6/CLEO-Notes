@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - verify-release-image-20261210
+      - verify-release-hardened-20261210
 
 permissions:
   contents: read
@@ -27,14 +28,39 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out the approved image source
+        if: github.ref == 'refs/tags/verify-release-hardened-20261210'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: f8091721e47f2c7ec280d28e0de53794c9ea1c50
+          path: hardened-source
+          persist-credentials: false
+
       - name: Build the release image
         id: build
         run: |
           report_dir="$RUNNER_TEMP/cleo-report"
           mkdir -p "$report_dir"
           echo "REPORT_DIR=$report_dir" >> "$GITHUB_ENV"
-          docker build --pull --tag "$RELEASE_IMAGE" .
+          source_dir="$GITHUB_WORKSPACE"
+          if [[ "$GITHUB_REF" == refs/tags/verify-release-hardened-20261210 ]]; then
+            source_dir="$GITHUB_WORKSPACE/hardened-source"
+            test "$(git -C "$source_dir" rev-parse HEAD)" = f8091721e47f2c7ec280d28e0de53794c9ea1c50
+          fi
+          echo "RELEASE_SOURCE=$source_dir" >> "$GITHUB_ENV"
+          git -C "$source_dir" rev-parse HEAD | tee "$report_dir/source.txt"
+          docker build --pull --tag "$RELEASE_IMAGE" "$source_dir"
           docker image inspect --format 'Image ID {{.Id}}, size {{.Size}} bytes' "$RELEASE_IMAGE" | tee "$report_dir/image.txt"
+
+      - name: Record hardened runtime package versions
+        if: github.ref == 'refs/tags/verify-release-hardened-20261210'
+        run: |
+          docker run --rm --network none --entrypoint dpkg-query "$RELEASE_IMAGE" \
+            -W -f='${Package}: ${Version}\n' libc-bin libc6 libssl3t64 openssl openssl-provider-legacy libzstd1 \
+            | tee "$REPORT_DIR/packages.txt"
+          docker run --rm --network none --entrypoint sh "$RELEASE_IMAGE" \
+            -ec '! command -v mount && test "$(dpkg-query -W -f='"'"'${db:Status-Status}'"'"' mount 2>/dev/null || true)" != installed'
+          echo "mount package and executable are absent" | tee -a "$REPORT_DIR/packages.txt"
 
       - name: Install the browser test runner
         run: |
@@ -44,7 +70,7 @@ jobs:
 
       - name: Verify SQLite image and browser workflows
         run: |
-          python3 -u tools/verify_release_image.py "$RELEASE_IMAGE" | tee "$REPORT_DIR/checks.txt"
+          python3 -u "$RELEASE_SOURCE/tools/verify_release_image.py" "$RELEASE_IMAGE" | tee "$REPORT_DIR/checks.txt"
 
       - name: Audit the built image and layers
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -59,13 +85,19 @@ jobs:
           docker image save --output "$scan_dir/image.tar" "$RELEASE_IMAGE"
           "$scan_dir/trivy" image --input "$scan_dir/image.tar" --scanners vuln,secret \
             --image-config-scanners secret --list-all-pkgs --format json --output "$scan_dir/scan.json" --quiet --timeout 8m
-          python3 -u tools/audit_release_image.py "$scan_dir/image.tar" "$scan_dir/scan.json" | tee "$REPORT_DIR/audit.txt"
+          args=()
+          if [[ "$GITHUB_REF" == refs/tags/verify-release-hardened-20261210 ]]; then
+            args+=(--compare-original --retain "$REPORT_DIR/trivy-raw.json")
+          fi
+          python3 -u tools/audit_release_image.py "$scan_dir/image.tar" "$scan_dir/scan.json" "${args[@]}" | tee "$REPORT_DIR/audit.txt"
 
       - name: Upload concise verification reports
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-image-verification
-          path: ${{ runner.temp }}/cleo-report/*.txt
+          path: |
+            ${{ runner.temp }}/cleo-report/*.txt
+            ${{ runner.temp }}/cleo-report/trivy-raw.json
           if-no-files-found: warn
-          retention-days: 3
+          retention-days: 7
