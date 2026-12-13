@@ -6,6 +6,7 @@ import "@fontsource-variable/newsreader"
 import "../styles/preview.css"
 import "../styles/knowledge.css"
 import "../styles/planning.css"
+import "../styles/account.css"
 import "leaflet/dist/leaflet.css"
 import "../styles/travel.css"
 

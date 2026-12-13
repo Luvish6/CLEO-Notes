@@ -33,3 +33,8 @@
 
 - Study practice covers flashcard reveal, quiz feedback, session results, saved totals, and source links. Daily Review shows real due and upcoming sources, completion, and priority tasks. The review intervals apply to saved sources. Study cards use the existing practice totals.
 - Tasks cover completion and priority filters, overdue dates, and completion updates. Travel covers category filtering, journal notes, visits, rating, map references, and itinerary ordering with the existing account-scoped APIs.
+
+## Premium UI, Stage 4
+
+- React covers sign-in and registration validation, password visibility, optional onboarding, first book and source capture, and keyboard navigation in the mobile drawer. The tour leaves new accounts empty until a user creates or saves something.
+- Settings covers browser theme, review intervals, integration status, private JSON export, sign-out, and account deletion. Capabilities include only availability flags and the configured answer mode. Provider configuration and credentials stay on the server.

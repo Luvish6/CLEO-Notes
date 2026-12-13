@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ApiError, api, download, fields } from "./client"
-import { Brand, Empty, Form, Heading } from "./primitives"
+import { ApiError, api } from "./client"
+import { AuthScreen, Settings } from "./account"
+import type { Capabilities } from "./account"
+import { Brand, Empty, Heading } from "./primitives"
 import { Skeleton } from "./ui/skeleton"
 import { Bookshelf } from "./bookshelf"
 import { DailyWorkspace, Dashboard, TaskWorkspace } from "./views"
@@ -19,15 +21,14 @@ export function Workspace() {
   const [library,setLibrary] = useState<Library | null>(null)
   const [loading,setLoading] = useState(true)
   const [loadIssue,setLoadIssue] = useState("")
-  const [signup,setSignup] = useState(false)
-  const [demoBusy,setDemoBusy] = useState(false)
+  const [firstSourceGuide,setFirstSourceGuide] = useState(false)
   const [destination,setDestination] = useState<Destination>({page:"home"})
   const [popup,setPopup] = useState<Popup | null>(null)
   const [mobile,setMobile] = useState(false)
   const [focusSearch,setFocusSearch] = useState(false)
   const [notice,setNotice] = useState("")
   const [dark,setDark] = useState(false)
-  const [pdfEnabled,setPdfEnabled] = useState(false)
+  const [capabilities,setCapabilities] = useState<Capabilities | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const refreshVersion = useRef(0)
   const main = useRef<HTMLElement>(null)
@@ -51,7 +52,7 @@ export function Workspace() {
     api<Library>("library").then(data => {if (mounted) setLibrary(data)}, error => {
       if (mounted && !(error instanceof ApiError && error.status === 401)) setLoadIssue(error.message)
     }).finally(() => {if (mounted) setLoading(false)})
-    api<{pdf?:boolean}>("capabilities").then(features => {if (mounted) setPdfEnabled(!!features.pdf)}, () => {})
+    api<Capabilities>("capabilities").then(features => {if (mounted) setCapabilities(features)}, () => {})
     return () => {
       mounted = false
       if (noticeTimer.current) clearTimeout(noticeTimer.current)
@@ -79,13 +80,26 @@ export function Workspace() {
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       const target = event.target
-      if (!signedIn || popup || event.isComposing || (target instanceof HTMLElement && target.closest("input,textarea,select,[contenteditable]"))) return
+      if (!signedIn || popup || event.isComposing) return
       if (event.key === "Escape" && mobile) {
         event.preventDefault()
         setMobile(false)
         menuButton.current?.focus()
         return
       }
+      if (event.key === "Tab" && mobile) {
+        const choices = navigationPanel.current?.querySelectorAll<HTMLElement>("button:not([disabled]),a[href]")
+        if (!choices?.length) return
+        const first = choices[0], last = choices[choices.length-1]
+        if (!navigationPanel.current?.contains(document.activeElement) ||
+          (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          event.preventDefault()
+          const next = event.shiftKey ? last : first
+          next.focus()
+        }
+        return
+      }
+      if (target instanceof HTMLElement && target.closest("input,textarea,select,[contenteditable]")) return
       if (event.key === "/" || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")) {
         event.preventDefault();setMobile(false);setFocusSearch(true);setDestination({page:"items"})
       } else if (event.key.toLowerCase() === "n" && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -101,6 +115,7 @@ export function Workspace() {
     const updated = await api<Library>("library")
     if (version === refreshVersion.current) {
       setLibrary(updated)
+      if (updated.items.length) setFirstSourceGuide(false)
       if (message) announce(message)
     }
     return updated
@@ -113,7 +128,7 @@ export function Workspace() {
   }
   function closeNavigation() {setMobile(false);menuButton.current?.focus()}
   function search() {go({page:"items"});setFocusSearch(true);requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Search saved items"]')?.focus())}
-  function signOut() {refreshVersion.current++;setLibrary(null);setPopup(null);setDestination({page:"home"});setSignup(false);announce("")}
+  function signOut() {refreshVersion.current++;setLibrary(null);setPopup(null);setDestination({page:"home"});setFirstSourceGuide(false);announce("")}
   async function guarded(action: () => Promise<void>) {
     try {await action()} catch (issue) {announce(issue instanceof Error ? issue.message : "The request failed.")}
   }
@@ -129,31 +144,13 @@ export function Workspace() {
     if (result.duplicate) setPopup({type:"item",id:result.id})
   }
 
-  if (loading) return <main className="boot" id="main" aria-busy="true">
+  if (loading) return <main className="boot account-loading" id="main" aria-busy="true">
     <p role="status">Opening your library…</p><Skeleton className="h-24"/><Skeleton className="h-12 w-4/5"/><Skeleton className="h-12 w-3/5"/>
   </main>
-  if (!library) return <main className="auth" id="main">
-    <div className="auth-copy"><Brand/><h1>Keep the good things you find.</h1><p>Save the links, notes and ideas you want to return to.</p></div>
-    <section><Heading text={signup ? "Create your account" : "Sign in to your library"}/>
-      {loadIssue && <p className="form-error" role="alert">{loadIssue}</p>}
-      <Form key={Number(signup)} text={signup ? "Create account" : "Sign in"} submit={async data => {
-        await api(signup ? "register" : "login","POST",{email:fields(data,"email"),password:fields(data,"password"),name:fields(data,"name")})
-        await changed();setLoadIssue("");go({page:signup ? "books" : "home"})
-        if (signup) setPopup({type:"book"})
-      }}>
-        {signup && <label>Name<input name="name" autoComplete="name" maxLength={70}/></label>}
-        <label>Email<input type="email" name="email" autoComplete="email" required/></label>
-        <label>Password<input type="password" name="password" minLength={10} maxLength={128} required autoComplete={signup ? "new-password" : "current-password"}/></label>
-      </Form>
-      <div className="actions"><button onClick={() => setSignup(!signup)}>{signup ? "Sign in" : "Create account"}</button>
-        <button disabled={demoBusy} onClick={async () => {
-          setDemoBusy(true)
-          try {await api("demo","POST");await changed();setLoadIssue("");go({page:"home"})}
-          catch (issue) {setLoadIssue(issue instanceof Error ? issue.message : "Could not open the demo.")}
-          finally {setDemoBusy(false)}
-        }}>Explore demo library</button></div>
-    </section>
-  </main>
+  if (!library) return <AuthScreen loadIssue={loadIssue} enter={async registered => {
+    await changed();setLoadIssue("");go({page:"home"})
+    if (registered) setPopup({type:"onboarding"})
+  }}/>
 
   const {page,id} = destination
   const accountInitials = library.user.name.slice(0,2).toUpperCase()
@@ -192,6 +189,12 @@ export function Workspace() {
         <button className="account-mark" aria-label={`${accountInitials}, Account settings`} onClick={() => go({page:"settings"})}>{accountInitials}</button></div>
     </header>
     <main className="content" id="main" tabIndex={-1} ref={main} inert={mobile || undefined}>
+      {firstSourceGuide && activeBooks.length > 0 && (page === "home" || page === "book" || page === "travel" || page === "books") &&
+        <section className="panel first-source" aria-label="Get started">
+          <div><h2>Save your first source</h2><p className="muted">Add a link or note to begin building your library.</p></div>
+          <div className="actions"><button className="primary" onClick={() => setPopup({type:"capture",kind:"link"})}>Save a source</button>
+            <button onClick={() => setFirstSourceGuide(false)}>Dismiss</button></div>
+        </section>}
       {page === "home" && <Dashboard library={library} go={go} open={setPopup} save={quickSave} toggle={toggle}/>}
       {page === "books" && <><Heading text="My Books" main action={<button className="primary" onClick={() => setPopup({type:"book"})}>+ New book</button>}/>
         {activeBooks.length ? <Bookshelf books={activeBooks} items={library.items} open={openBook}/> : <Empty>Create your first book to organize saved sources.</Empty>}
@@ -209,26 +212,18 @@ export function Workspace() {
       {page === "ask" && <Ask key={id || 0} books={library.books} scope={id} open={setPopup}/>}
       {page === "tasks" && <TaskWorkspace rows={library.tasks} open={setPopup} toggle={toggle}/>}
       {page === "review" && <DailyWorkspace library={library} open={setPopup} review={review} toggle={toggle}/>}
-      {page === "settings" && <><Heading text="Settings" main/><div className="stack"><p className="muted">{library.user.email}</p>
-        <section className="panel stack"><h2>Review schedule</h2>
-          <p className="muted">Set three increasing day offsets from the date you save an item.</p>
-          <Form text="Save schedule" submit={async data => {
-            await api("settings/review","PUT",{days:[1,2,3].map(step => Number(data.get("review-"+step)))})
-            await changed("Review schedule saved.")
-          }}>
-            <div className="actions">{(library.review_days || [1,3,7]).map((day,index) =>
-              <label key={index}>Review {index+1} (days)<input type="number" min={1} max={365} required
-                name={`review-${index+1}`} defaultValue={day}/></label>)}</div>
-          </Form>
-        </section>
-        <div className="actions"><button aria-pressed={dark} onClick={() => {localStorage.setItem("ln-theme",dark ? "light" : "dark");setDark(!dark)}}>Switch theme</button>
-          <button onClick={() => download("cleo-notes.json",JSON.stringify(library,null,2),"application/json")}>Export library JSON</button>
-          <button onClick={() => void guarded(async () => {await api("logout","POST");signOut()})}>Sign out</button>
-          <button className="danger" onClick={() => setPopup({type:"delete",resource:"account"})}>Delete account</button></div>
-      </div></>}
+      {page === "settings" && <Settings library={library} capabilities={capabilities} dark={dark}
+        theme={() => {localStorage.setItem("ln-theme",dark ? "light" : "dark");setDark(!dark)}}
+        saveSchedule={async days => {
+          await api("settings/review","PUT",{days})
+          await changed("Review schedule saved.")
+        }}
+        signOut={() => guarded(async () => {await api("logout","POST");signOut()})}
+        deleteAccount={() => setPopup({type:"delete",resource:"account"})}
+        guide={() => setPopup({type:"onboarding"})}/>}
     </main></div>
     {popup && <WorkspaceDialog key={popupKey} popup={popup} library={library} destination={destination}
-      close={() => setPopup(null)} open={setPopup} changed={changed} go={go} signOut={signOut} pdfEnabled={pdfEnabled}/>}
+      close={() => setPopup(null)} open={setPopup} changed={changed} go={go} signOut={signOut} pdfEnabled={!!capabilities?.pdf} guideFirstSource={() => setFirstSourceGuide(true)}/>}
     <div id="toast" role="status">{notice}</div>
   </div>
 }

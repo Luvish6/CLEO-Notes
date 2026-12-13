@@ -156,3 +156,9 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 - Before Stage 3 edits, reran the Stage 2 browser scenarios and all 24 targeted axe checks on the Stage 2 export. All passed.
 - The Next.js export and 26 SQLite API tests passed. React and Classic desktop and mobile Edge regressions passed, including study source links, private PDFs, map markers, itinerary persistence and offline recovery.
 - Verified flashcard reveal with and without reduced motion, quiz round results, live reading progress, review completion and snooze, task filtering and completion, category filtering, and itinerary reordering. Twelve targeted axe checks returned zero violations of the tested WCAG 2.0 and 2.1 A/AA rules across desktop light and mobile dark. Captured synthetic study, daily review, tasks, travel, and itinerary screens.
+
+## Premium UI, Stage 4
+
+- The Next.js production export and all 27 SQLite API tests passed. The added capability test verified the response contains only document availability flags and the answer mode for all supported provider states.
+- Edge passed React and Classic desktop and mobile regressions, including registration, capture, review settings, theme, export, account deletion, private PDF download, travel and offline recovery.
+- Focused browser checks verified invalid and rejected credentials, password visibility, empty new accounts, tour skip and reopen, guided first book and source, keyboard focus cycling and drawer dismissal, sign-out, reduced motion, and viewport width. Ten targeted axe checks returned zero violations under the tested WCAG 2.0 and 2.1 A/AA rules. Captured and inspected synthetic sign-in, registration, tour, and settings at 1440 × 1000 and 390 × 844.

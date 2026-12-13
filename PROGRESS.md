@@ -69,3 +69,7 @@ Ask Your Book presents an in-page question history, independent searches within 
 ## Premium UI, Stage 3
 
 The React study workspace adds a reduced-motion-aware flashcard flip, quiz feedback, round results, persisted study totals, and the account’s saved-source review intervals. Daily Review now pairs the actual review queue and library reading progress with open priority and deadline-driven tasks. Tasks have completion and priority filters. Travel Books add a trip index, category controls, journal notes, clearer visited and rating indicators, and day-by-day stop lists with the existing ordering controls. Visual approval is the next milestone.
+
+## Premium UI, Stage 4
+
+The React auth screen adds editorial styling, password visibility, inline validation, and explicit busy states. New accounts can take or skip a short tour, then create a book and save a first source using the existing forms. Settings groups appearance, integration status, saved-source review scheduling, and account/data controls. Final visual approval is pending.

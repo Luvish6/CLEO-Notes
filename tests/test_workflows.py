@@ -91,6 +91,16 @@ class Workflows(unittest.TestCase):
         self.backend.initialize()
 
 
+    def test_capabilities_reveal_only_the_configured_answer_mode(self):
+        client = Client(self.application)
+        for provider, expected in [(None, "extractive"),
+                                   (("ollama", "fixture-model", "http://127.0.0.1:11434/api/chat", ""), "ollama"),
+                                   (("hosted", "fixture-model", "https://example.test/chat", "fixture-key"), "hosted")]:
+            with self.subTest(mode=expected), patch.object(self.backend.ai, "provider", return_value=provider):
+                result = client.call("/api/capabilities")
+                self.assertEqual(set(result), {"pdf", "ocr", "answer_mode"})
+                self.assertEqual(result["answer_mode"], expected)
+
     def test_account_library_capture_and_isolation(self):
         a, b = Client(self.application), Client(self.application)
         a.call("/api/library", expected=401)

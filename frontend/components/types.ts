@@ -30,6 +30,7 @@ export interface Insights {
 export interface Brief {total: number; unread: number; completed: number; themes: string[]; recent: Reference[]}
 export type Destination = {page: Page; id?: number}
 export type Popup =
+  | {type: "onboarding"}
   | {type: "capture"; kind: CaptureKind}
   | {type: "book"; id?: number}
   | {type: "item"; id: number; citation?: Citation; organize?: boolean}

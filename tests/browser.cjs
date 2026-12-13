@@ -83,6 +83,7 @@ async function accountWorkflow(browser) {
     await page.getByLabel('Email',{exact:true}).fill(email)
     await page.getByLabel('Password',{exact:true}).fill(password)
     await page.getByRole('button',{name:'Create account',exact:true}).click()
+    await page.getByRole('button',{name:'Create your first book',exact:true}).click()
     await page.getByRole('dialog').getByLabel('Title',{exact:true}).fill('Reference Library')
     await page.getByRole('button',{name:'Create book'}).click()
     await page.getByRole('heading',{name:'Reference Library',exact:true}).waitFor()

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { api, encodeAttachment, fields, safeLink } from "./client"
 import { icons } from "./bookshelf"
+import { LibraryGuide } from "./account"
 import { Dialog, Empty, Form } from "./primitives"
 import { StudyPanel } from "./study-panel"
 import { provenance } from "./types"
@@ -9,7 +10,7 @@ import type { Book, Brief, CaptureKind, Destination, Insights, Item, Library, Po
 interface Controls {
   library: Library; destination: Destination; popup: Popup; open: (popup: Popup) => void
   close: () => void; changed: (message: string) => Promise<Library>; go: (to: Destination) => void
-  signOut: () => void; pdfEnabled: boolean
+  signOut: () => void; pdfEnabled: boolean; guideFirstSource: () => void
 }
 type Saved = {id: number; duplicate?: boolean}
 const captureNames = {link:"Link", note:"Note", photo:"Photo", pdf:"PDF"} as const
@@ -246,7 +247,14 @@ export function WorkspaceDialog(controls: Controls) {
   const item = library.items.find(entry => entry.id === id)
   const task = library.tasks.find(entry => entry.id === id)
   let title: string, content: React.ReactNode
-  if (popup.type === "capture") {
+  if (popup.type === "onboarding") {
+    const hasBooks = library.books.some(entry => !entry.archived)
+    title = "Make CLEO yours"
+    content = <LibraryGuide hasBooks={hasBooks} close={close} start={() => {
+      if (!library.items.length) controls.guideFirstSource()
+      open(hasBooks ? {type:"capture",kind:"link"} : {type:"book"})
+    }}/>
+  } else if (popup.type === "capture") {
     title = "Add to your library";content = <Capture kind={popup.kind} controls={controls}/>
   } else if (popup.type === "book") {
     title = book ? "Edit book" : "New book";content = <EditBook controls={controls} book={book}/>
@@ -285,5 +293,5 @@ export function WorkspaceDialog(controls: Controls) {
     title = "Item unavailable";content = <Empty>This item could not be found in your library.</Empty>
   }
   return <Dialog title={title} close={close} className={popup.type === "item" && item ? "reader-dialog" :
-    popup.type === "study" ? "study-dialog" : undefined}>{content}</Dialog>
+    popup.type === "study" ? "study-dialog" : popup.type === "onboarding" ? "guide-dialog" : undefined}>{content}</Dialog>
 }

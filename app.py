@@ -172,7 +172,9 @@ def capture_worker():
 
 @app.get("/api/capabilities")
 def capabilities():
-    return {"pdf": documents.pdf_available(), "ocr": documents.ocr_engine() is not None}
+    provider = ai.provider()
+    return {"pdf": documents.pdf_available(), "ocr": documents.ocr_engine() is not None,
+            "answer_mode": provider[0] if provider else "extractive"}
 
 
 class Credentials(BaseModel):
