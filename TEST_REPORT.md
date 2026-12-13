@@ -162,3 +162,9 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 - The Next.js production export and all 27 SQLite API tests passed. The added capability test verified the response contains only document availability flags and the answer mode for all supported provider states.
 - Edge passed React and Classic desktop and mobile regressions, including registration, capture, review settings, theme, export, account deletion, private PDF download, travel and offline recovery.
 - Focused browser checks verified invalid and rejected credentials, password visibility, empty new accounts, tour skip and reopen, guided first book and source, keyboard focus cycling and drawer dismissal, sign-out, reduced motion, and viewport width. Ten targeted axe checks returned zero violations under the tested WCAG 2.0 and 2.1 A/AA rules. Captured and inspected synthetic sign-in, registration, tour, and settings at 1440 × 1000 and 390 × 844.
+
+## Stage 5A security remediation
+
+- All 30 SQLite API and unit tests passed, including the original 27 and new regressions for photo normalization and private deduplication, thumbnail MIME/metadata validation, and rejected requests preserving the login quota. The Next.js production export passed. Edge passed React and Classic desktop/mobile regressions, private PDF download and citations, study, Travel Books, and offline capture and account switching.
+- Synthetic SQLite backup/restore preserved integrity, foreign keys, session access and the PDF SHA-256. npm audit and pip-audit reported no known dependency vulnerabilities for the checked inputs. Compose YAML, workflow YAML, workflow Bash, and Dockerfile shell syntax passed.
+- Recounted 43 historical HIGH rows and compared current vendor status and amd64 base manifests. Exact-image vulnerability/secret scans, hardening under Docker, and comparative startup/memory require the approval-gated three-candidate run. Hosted Supabase verification remains separate.

@@ -1,5 +1,3 @@
-import base64
-import binascii
 import hashlib
 import hmac
 import json
@@ -107,6 +105,17 @@ initialize()
 @app.middleware("http")
 async def same_origin(request, call_next):
     path = request.url.path
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        if request.headers.get("sec-fetch-site") == "cross-site" or (
+            origin and origin != f"{request.url.scheme}://{request.headers.get('host')}"
+        ):
+            return Response(status_code=403)
+        if request.headers.get("transfer-encoding"):
+            return Response(status_code=411)
+        length = request.headers.get("content-length", "0")
+        if not length.isdecimal() or int(length) > 7_100_000:
+            return Response(status_code=413)
     expensive = path in {"/api/login", "/api/register", "/api/demo", "/api/ask", "/api/items", "/api/search"}
     item_request = path.startswith("/api/items/") and path.endswith(("/insights", "/import-source", "/ocr"))
     travel_write = path.startswith("/api/books/") and "/travel/" in path and request.method in {"POST", "PUT"}
@@ -119,18 +128,7 @@ async def same_origin(request, call_next):
         if travel_write:
             bucket, limit = "travel-write", 30
         if not rate.allow((client, bucket), limit):
-            return Response('{"detail":"Too many requests. Try again shortly."}', status_code=429, media_type="application/json")
-    if request.method not in {"GET", "HEAD", "OPTIONS"}:
-        origin = request.headers.get("origin")
-        if request.headers.get("sec-fetch-site") == "cross-site" or (
-            origin and origin != f"{request.url.scheme}://{request.headers.get('host')}"
-        ):
-            return Response(status_code=403)
-        if request.headers.get("transfer-encoding"):
-            return Response(status_code=411)
-        length = request.headers.get("content-length", "0")
-        if not length.isdecimal() or int(length) > 7_100_000:
-            return Response(status_code=413)
+            return Response('{"detail":"Too many requests. Try again shortly."}', status_code=429, media_type="application/json", headers={"Retry-After":"60"})
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     map_page = path in {"/preview", "/preview/", "/preview/index.html"}
@@ -523,22 +521,6 @@ def extractive(content):
     return " ".join(re.split(r"(?<=[.!?])\s+", content.strip(), maxsplit=3)[:3])[:650]
 
 
-def photo_data(value):
-    try:
-        data = base64.b64decode(value, validate=True)
-        if not 0 < len(data) <= 5 * 1024 * 1024:
-            raise ValueError()
-        if data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR" and len(data) >= 33:
-            return "image/png", data
-        if data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"):
-            return "image/jpeg", data
-        if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-            return "image/webp", data
-    except (ValueError, binascii.Error):
-        pass
-    raise HTTPException(422, "Upload a PNG, JPEG or WebP image up to 5 MB.")
-
-
 @app.post("/api/items", status_code=201)
 def capture(body: Capture, request: Request):
     url, mime, data, file_hash, source_url = None, None, None, None, None
@@ -561,7 +543,10 @@ def capture(body: Capture, request: Request):
         if body.url:
             source_url, _, _ = normalized_url(body.url)
     elif body.kind == "photo":
-        mime, data = photo_data(body.attachment)
+        try:
+            data = documents.photo_bytes(body.attachment)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
         platform, provenance = "Photo", "caption" if content else "image only"
         title = title or "Saved photo"
     elif body.kind == "pdf":
@@ -591,6 +576,11 @@ def capture(body: Capture, request: Request):
                        ORDER BY id LIMIT 1""", (owner,file_hash,body.kind,data)).fetchone()
             if existing:
                 return {"id":existing["id"],"duplicate":True}
+        if body.kind == "photo":
+            try:
+                mime, data = documents.normalize_image(data)
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from None
         if body.kind == "pdf":
             try:
                 pages = documents.read_pdf(data)

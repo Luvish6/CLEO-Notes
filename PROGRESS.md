@@ -73,3 +73,7 @@ The React study workspace adds a reduced-motion-aware flashcard flip, quiz feedb
 ## Premium UI, Stage 4
 
 The React auth screen adds editorial styling, password visibility, inline validation, and explicit busy states. New accounts can take or skip a short tour, then create a book and save a first source using the existing forms. Settings groups appearance, integration status, saved-source review scheduling, and account/data controls. Final visual approval is pending.
+
+## Stage 5A
+
+UI and feature development are frozen. New photos and thumbnails use bounded decoding and re-encoding. Rejected request origins no longer consume rate-limit budget. The default Trixie image now has a hardened Compose profile and a three-candidate comparison workflow prepared for explicit approval. The existing production scan gate remains in force.

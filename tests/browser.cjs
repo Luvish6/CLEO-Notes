@@ -106,7 +106,7 @@ async function accountWorkflow(browser) {
     await page.getByRole('dialog').getByLabel('Title',{exact:true}).fill('Pixel fixture')
     await page.getByRole('dialog').getByLabel('Photo',{exact:true}).setInputFiles({
       name:'pixel.png',mimeType:'image/png',
-      buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII=','base64')
+      buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNoD3P/DwAEsAIkGtzUYAAAAABJRU5ErkJggg==','base64')
     })
     await page.getByRole('button',{name:'Save item'}).click()
     await page.getByRole('button',{name:'Pixel fixture',exact:true}).waitFor()
@@ -178,7 +178,7 @@ async function travelWorkflow(browser) {
   })
   if (!liveMap) await page.route('https://tile.openstreetmap.org/**', async route => {
     await route.fulfill({contentType:'image/png',body:Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII=','base64')})
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNoD3P/DwAEsAIkGtzUYAAAAABJRU5ErkJggg==','base64')})
   })
   try {
     await page.goto(base+'/')

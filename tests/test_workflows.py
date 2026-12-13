@@ -5,6 +5,7 @@ import os
 import socket
 import tempfile
 import unittest
+from io import BytesIO
 from urllib.parse import urlsplit
 from pathlib import Path
 from unittest.mock import patch
@@ -144,9 +145,9 @@ class Workflows(unittest.TestCase):
         client.call("/api/demo", method="POST", expected=201)
         self.assertEqual(len(client.call("/api/library")["books"]), 4)
         client.call("/api/items", {"kind": "photo", "attachment": "YQ=="}, expected=422)
-        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII="
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNoD3P/DwAEsAIkGtzUYAAAAABJRU5ErkJggg=="
         item = client.call("/api/items", {"kind": "photo", "title": "Screenshot", "attachment": png}, expected=201)["id"]
-        self.assertEqual(client.call(f"/api/items/{item}/attachment"), base64.b64decode(png))
+        self.assertTrue(client.call(f"/api/items/{item}/attachment").startswith(b"\x89PNG\r\n\x1a\n"))
         client.call("/api/items", {"url": "file:///windows/system.ini"}, expected=422)
         client.call("/api/items", {"url": "http://127.0.0.1/?utm_source=test"}, expected=201)
         self.backend.metadata_worker(self.backend.db, self.backend.extractive)
@@ -159,6 +160,42 @@ class Workflows(unittest.TestCase):
         client.call(f"/api/tasks/{task}", {"title": "Review notes", "done": True}, method="PUT", expected=204)
         self.assertTrue(next(t for t in client.call("/api/library")["tasks"] if t["id"] == task)["done"])
 
+
+    def test_photo_normalization_strips_metadata_and_preserves_private_deduplication(self):
+        from PIL import Image, PngImagePlugin
+
+        owner, other = Client(self.application), Client(self.application)
+        for client in (owner, other):
+            client.call("/api/demo", method="POST", expected=201)
+        buffer = BytesIO()
+        info = PngImagePlugin.PngInfo()
+        info.add_text("Comment", "Private fixture metadata")
+        Image.new("RGBA",(2,3),(25,50,75,128)).save(buffer, format="PNG", pnginfo=info)
+        raw = buffer.getvalue()
+        payload = {"kind":"photo","attachment":base64.b64encode(raw).decode()}
+        with patch.object(self.backend.documents, "normalize_image") as decoder:
+            Client(self.application).call("/api/items",payload,expected=401)
+            decoder.assert_not_called()
+        item = owner.call("/api/items",payload,expected=201)["id"]
+        clean = owner.call(f"/api/items/{item}/attachment")
+        with Image.open(BytesIO(clean)) as image:
+            self.assertEqual(image.size,(2,3))
+            self.assertEqual(image.getpixel((0,0)),(25,50,75,128))
+            self.assertNotIn("Comment", image.info)
+        self.assertNotEqual(clean,raw)
+        self.assertEqual(owner.call("/api/items",payload,expected=201),{"id":item,"duplicate":True})
+        other.call(f"/api/items/{item}/attachment",expected=404)
+        owner.call("/api/items",{"kind":"photo","attachment":base64.b64encode(raw[:36]).decode()},expected=422)
+        oversized = BytesIO()
+        Image.new("RGB",(4001,3000)).save(oversized,format="PNG")
+        owner.call("/api/items",{"kind":"photo","attachment":base64.b64encode(oversized.getvalue()).decode()},expected=422)
+
+    def test_rejected_origins_do_not_consume_login_quota(self):
+        client = Client(self.application)
+        credentials = {"email":"absent@example.test","password":"fixture-password"}
+        for _ in range(9):
+            client.call("/api/login",credentials,expected=403,headers={"origin":"https://example.test"})
+        client.call("/api/login",credentials,expected=401)
 
     def test_upgrade_legacy_database_and_scoped_source_workflows(self):
         import sqlite3
@@ -224,7 +261,7 @@ class Workflows(unittest.TestCase):
         a, b = Client(self.application), Client(self.application)
         for client in (a, b):
             client.call("/api/demo", method="POST", expected=201)
-        image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqZkAAAAASUVORK5CYII="
+        image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNoD3P/DwAEsAIkGtzUYAAAAABJRU5ErkJggg=="
         identifier = a.call("/api/items", {"kind": "photo", "attachment": image, "content": "Manual source."}, expected=201)["id"]
         path = f"/api/items/{identifier}/ocr"
         b.call(path, method="POST", expected=404)

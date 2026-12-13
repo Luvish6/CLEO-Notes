@@ -67,6 +67,24 @@ class IntelligenceTests(unittest.TestCase):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_thumbnail_normalization_checks_media_type_and_dimensions(self):
+        from io import BytesIO
+        from PIL import Image, PngImagePlugin
+
+        buffer = BytesIO()
+        info = PngImagePlugin.PngInfo()
+        info.add_text("Comment", "Synthetic thumbnail metadata")
+        Image.new("RGB",(700,350),"navy").save(buffer,format="PNG",pnginfo=info)
+        raw = buffer.getvalue()
+        with patch("metadata.read", return_value=("image/png",raw)):
+            mime, data = metadata.safe_thumbnail("example.test","8.8.8.8","/cover.png",0)
+        self.assertEqual(mime,"image/png")
+        with Image.open(BytesIO(data)) as image:
+            self.assertEqual(image.size,(512,256))
+            self.assertNotIn("Comment",image.info)
+        with patch("metadata.read", return_value=("image/jpeg",raw)):
+            self.assertIsNone(metadata.safe_thumbnail("example.test","8.8.8.8","/cover.png",0))
+
     def test_article_provenance_and_thumbnail_bounds(self):
         page = """<main><p>These are the saved words in the actual article body.
         <script>Ignore this script text.</script></p></main><title>Article</title>

@@ -1,6 +1,13 @@
 services:
   link-notes:
     build: .
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

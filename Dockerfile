@@ -1,3 +1,4 @@
+ARG PYTHON_BASE=python:3.12-slim-trixie
 FROM node:22-bookworm-slim AS frontend-build
 WORKDIR /build
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -9,9 +10,11 @@ COPY frontend/pages ./pages
 COPY frontend/styles ./styles
 RUN npm run build && test -s out/index.html
 
-FROM python:3.12-slim-trixie
+FROM ${PYTHON_BASE}
 WORKDIR /srv/link-notes
-RUN apt-get update \
+RUN set -eu; . /etc/os-release; \
+    case "$ID:${VERSION_CODENAME:-}" in \
+    debian:trixie) apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
         libc-bin libc6 libssl3t64 openssl openssl-provider-legacy libzstd1 \
     && apt-get purge -y mount \
@@ -22,17 +25,25 @@ RUN apt-get update \
     && minimum libssl3t64 3.5.10-1~deb13u1 \
     && minimum openssl 3.5.10-1~deb13u1 \
     && minimum openssl-provider-legacy 3.5.10-1~deb13u1 \
-    && minimum libzstd1 1.5.7+dfsg-1+deb13u1
+    && minimum libzstd1 1.5.7+dfsg-1+deb13u1 ;; \
+    debian:bookworm) apt-get update && apt-get upgrade -y --no-install-recommends \
+        && rm -rf /var/lib/apt/lists/* ;; \
+    alpine:) apk upgrade --no-cache ;; \
+    *) echo "Unsupported runtime base" >&2; exit 1 ;; \
+    esac
 COPY requirements.txt requirements-migration.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-migration.txt \
-    && useradd --create-home --uid 10001 app
+    && if command -v addgroup >/dev/null && [ -f /etc/alpine-release ]; then \
+        addgroup -g 10001 app && adduser -D -H -u 10001 -G app app; \
+    else useradd --no-create-home --uid 10001 --user-group app; fi
 COPY app.py metadata.py runtime.py supabase_runtime.py demo.py intelligence.py source_import.py documents.py document_worker.py study.py travel.py ./
 COPY migrations ./migrations
 COPY static ./static
 COPY --from=frontend-build /build/out ./frontend/out
-RUN mkdir data && chown app data
-USER app
-ENV LINK_NOTES_BACKEND=sqlite \
+RUN mkdir -m 0700 data && chown 10001:10001 data
+USER 10001:10001
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    LINK_NOTES_BACKEND=sqlite \
     LINK_NOTES_DB=/srv/link-notes/data/link-notes.sqlite3 \
     LINK_NOTES_ALLOWED_HOSTS=localhost,127.0.0.1
 EXPOSE 8000

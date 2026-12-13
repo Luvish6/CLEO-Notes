@@ -17,6 +17,7 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA_PATH = "/srv/link-notes/data"
 sys.path.insert(0, str(ROOT / "tests"))
 from pdf_fixture import sample_pdf
 
@@ -73,7 +74,9 @@ def ready(name, tls, start):
 @contextmanager
 def container(image, name, *, certs=None, restored=None):
     args = ["run","-d","--name",name,"-p","127.0.0.1::8000",
-            "-e","LINK_NOTES_BACKEND=sqlite","-e","LINK_NOTES_DB=/tmp/verification.sqlite3"]
+            "--read-only","--cap-drop=ALL","--security-opt","no-new-privileges=true",
+            "--tmpfs","/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
+            "-e","LINK_NOTES_BACKEND=sqlite"]
     command = []
     tls = None
     if certs:
@@ -82,14 +85,24 @@ def container(image, name, *, certs=None, restored=None):
                    "--ssl-keyfile","/certs/key.pem","--ssl-certfile","/certs/cert.pem"]
         tls = ssl.create_default_context(cafile=str(certs/"cert.pem"))
     if restored:
-        args += ["--mount",f"type=bind,source={restored},target=/restore",
-                 "-e","LINK_NOTES_DB=/restore/restored.sqlite3"]
+        args += ["--mount",f"type=bind,source={restored},target={DATA_PATH}",
+                 "-e",f"LINK_NOTES_DB={DATA_PATH}/restored.sqlite3"]
+    else:
+        args += ["--volume", DATA_PATH]
     start = time.perf_counter()
     docker(*args,image,*command)
     try:
-        yield ready(name,tls,start)
+        client = ready(name,tls,start)
+        status = docker("exec",name,"cat","/proc/1/status")
+        fields = dict(line.split(":",1) for line in status.splitlines() if ":" in line)
+        assert fields["Uid"].split() == ["10001"] * 4
+        assert int(fields["CapEff"].strip(),16) == int(fields["CapBnd"].strip(),16) == 0
+        assert fields["NoNewPrivs"].strip() == "1"
+        assert docker("inspect","-f","{{.HostConfig.ReadonlyRootfs}}",name) == "true"
+        docker("exec",name,"sh","-ec",f'test -w /tmp && test -w {DATA_PATH} && test ! -w /srv/link-notes')
+        yield client
     finally:
-        docker("rm","--force",name,check=False)
+        docker("rm","--force","--volumes",name,check=False)
 
 
 def exercise(client, pdf):
@@ -189,7 +202,7 @@ def main(image):
             print("Memory after smoke: "+docker("stats","--no-stream","--format","{{.MemUsage}}",source_name))
             docker("stop",source_name)
             source, backup = work/"source.sqlite3",work/"backup.sqlite3"
-            docker("cp",source_name+":/tmp/verification.sqlite3",str(source))
+            docker("cp",source_name+f":{DATA_PATH}/link-notes.sqlite3",str(source))
             restored = work/"restore"
             restored.mkdir(mode=0o777)
             restored.chmod(0o777)

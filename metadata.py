@@ -9,6 +9,7 @@ import socket
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
+from documents import normalize_image
 
 AGENT = "LinkNotesBot"
 MAX_BYTES = 256 * 1024
@@ -181,11 +182,7 @@ def safe_thumbnail(host, address, path, deadline):
         if not result:
             return None
         mime, data = result
-        png = data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR"
-        jpeg = data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9")
-        webp = data.startswith(b"RIFF") and data[8:12] == b"WEBP"
-        if (mime == "image/png" and png) or (mime == "image/jpeg" and jpeg) or (mime == "image/webp" and webp):
-            return result
+        return normalize_image(data, thumbnail_mime=mime)
     except (OSError, ValueError):
         pass
     return None

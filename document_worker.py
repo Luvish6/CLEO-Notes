@@ -1,4 +1,5 @@
 """Bounded subprocess for parsing PDFs and converting screenshots for local OCR."""
+import base64
 import json
 import subprocess
 import sys
@@ -9,6 +10,11 @@ from pathlib import Path
 MAX_INPUT = 5 * 1024 * 1024
 MAX_PAGES = 60
 MAX_TEXT = 30_000
+IMAGE_MIME = {"PNG":"image/png", "JPEG":"image/jpeg", "WEBP":"image/webp"}
+
+
+def check_image_size(image):
+    return 1 <= image.width <= 6000 and 1 <= image.height <= 6000 and image.width * image.height <= 12_000_000
 
 
 def limit_process():
@@ -39,12 +45,34 @@ def pdf(data):
     return {"pages":pages}
 
 
+def image_data(data, expected_mime=None):
+    from PIL import Image, ImageOps
+    with Image.open(BytesIO(data), formats=list(IMAGE_MIME)) as original:
+        fmt = original.format
+        mime = IMAGE_MIME[fmt]
+        if expected_mime and mime != expected_mime:
+            return {"error":"The image format does not match its media type."}
+        if not check_image_size(original) or getattr(original, "is_animated", False):
+            return {"error":"Choose a still image with at most 12 million pixels and sides up to 6000 pixels."}
+        original.verify()
+    with Image.open(BytesIO(data), formats=[fmt]) as original:
+        image = ImageOps.exif_transpose(original).convert("RGB" if fmt == "JPEG" else "RGBA")
+        image.info.clear()
+        if expected_mime:
+            image.thumbnail((512, 512))
+        output = BytesIO()
+        image.save(output, format=fmt)
+    if output.tell() > (256 * 1024 if expected_mime else MAX_INPUT):
+        return {"error":"The re-encoded image exceeds the storage limit."}
+    return {"mime":mime,"image":base64.b64encode(output.getvalue()).decode("ascii")}
+
+
 def ocr(data, engine):
     from PIL import Image
     with tempfile.TemporaryDirectory(prefix="cleo-ocr-") as directory:
         file = Path(directory) / "screenshot.png"
         with Image.open(BytesIO(data), formats=["PNG","JPEG","WEBP"]) as image:
-            if not (1 <= image.width <= 6000 and 1 <= image.height <= 6000 and image.width * image.height <= 12_000_000):
+            if not check_image_size(image):
                 return {"error":"Choose a screenshot with at most 12 million pixels."}
             image.convert("L").save(file, format="PNG")
         result = subprocess.run([engine,str(file),"stdout","-l","eng","--psm","11"],
@@ -64,7 +92,13 @@ def main():
         result = {"error":"The attachment exceeds the processing limit."}
     else:
         try:
-            result = pdf(payload) if sys.argv[1] == "pdf" else ocr(payload, sys.argv[2])
+            operation = sys.argv[1]
+            if operation == "pdf":
+                result = pdf(payload)
+            elif operation == "ocr":
+                result = ocr(payload, sys.argv[2])
+            else:
+                result = image_data(payload, operation.split(":",1)[1] if operation.startswith("thumbnail:") else None)
         except Exception:
             result = {"error":"The document could not be read or exceeds the processing limits."}
     print(json.dumps(result,ensure_ascii=True))
