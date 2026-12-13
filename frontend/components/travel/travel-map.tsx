@@ -53,6 +53,8 @@ export function TravelMap({places}: {places: Place[]}) {
 
   if (!mapped.length) return <Empty>Add an OpenStreetMap reference to a saved place to show it here.</Empty>
   return <div className="stack">
+    <div className="travel-map-caption"><h2>Saved places map</h2>
+      <p className="muted">{mapped.length} of {places.length} saved places have map references.</p></div>
     <div ref={host} className="travel-map" role="region" aria-label="Interactive map of saved places"/>
     {state === "loading" && <p role="status">Loading the map…</p>}
     {state === "tile-error" && <p role="status">Some map tiles are unavailable. Your pins and source links are still accessible.</p>}
@@ -63,6 +65,7 @@ export function TravelMap({places}: {places: Place[]}) {
         const marker = map?.markers.get(place.id)
         if (marker && map) {map.map.panTo(marker.getLatLng(),{animate:false});marker.openPopup()}
       }}>{place.name}</button>
+      <small>{place.visited ? "Visited" : "Not visited"}</small>
       <a href={place.map_reference} target="_blank" rel="noreferrer">Open map reference</a>
     </li>)}</ul>
     <p className="muted"><a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Report a map issue</a></p>

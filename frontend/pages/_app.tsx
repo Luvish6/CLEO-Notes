@@ -5,6 +5,7 @@ import "@fontsource-variable/manrope"
 import "@fontsource-variable/newsreader"
 import "../styles/preview.css"
 import "../styles/knowledge.css"
+import "../styles/planning.css"
 import "leaflet/dist/leaflet.css"
 import "../styles/travel.css"
 

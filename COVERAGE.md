@@ -28,3 +28,8 @@
 
 - The React knowledge workspace covers both result layouts, filtering, favorite and reading-state updates, Inbox filing, book progress, keyword and semantic search, and source previews. Classic uses the same API and keeps its existing interface.
 - The reader covers note editing, extracted PDF text, page-numbered citations from Ask Your Book and Study practice, and private original downloads. Research history lasts for the current view. The local browser suite exercises extractive retrieval.
+
+## Premium UI, Stage 3
+
+- Study practice covers flashcard reveal, quiz feedback, session results, saved totals, and source links. Daily Review shows real due and upcoming sources, completion, and priority tasks. The review intervals apply to saved sources. Study cards use the existing practice totals.
+- Tasks cover completion and priority filters, overdue dates, and completion updates. Travel covers category filtering, journal notes, visits, rating, map references, and itinerary ordering with the existing account-scoped APIs.

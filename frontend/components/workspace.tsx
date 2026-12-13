@@ -3,7 +3,7 @@ import { ApiError, api, download, fields } from "./client"
 import { Brand, Empty, Form, Heading } from "./primitives"
 import { Skeleton } from "./ui/skeleton"
 import { Bookshelf } from "./bookshelf"
-import { Dashboard, ItemList, Tasks, reviewItems } from "./views"
+import { DailyWorkspace, Dashboard, TaskWorkspace } from "./views"
 import { Ask, Browse } from "./knowledge"
 import type { ReviewAction } from "./views"
 import { WorkspaceDialog } from "./workspace-dialogs"
@@ -117,10 +117,10 @@ export function Workspace() {
   async function guarded(action: () => Promise<void>) {
     try {await action()} catch (issue) {announce(issue instanceof Error ? issue.message : "The request failed.")}
   }
-  function toggle(task: Task,done: boolean) {void guarded(async () => {
+  function toggle(task: Task,done: boolean) {return guarded(async () => {
     await api(`tasks/${task.id}`,"PUT",{title:task.title,due:task.due || null,done});await changed()
   })}
-  function review(id: number,action: ReviewAction) {void guarded(async () => {
+  function review(id: number,action: ReviewAction) {return guarded(async () => {
     await api(`items/${id}/review/${action}`,"POST");await changed("Review updated.")
   })}
   async function quickSave(url: string) {
@@ -207,10 +207,8 @@ export function Workspace() {
       {page === "travel" && <div key={id} className="book-opening">{book?.travel_destination ? <TravelBook book={book} go={go} open={setPopup}/> :
         <Empty>This Travel Book is unavailable.</Empty>}</div>}
       {page === "ask" && <Ask key={id || 0} books={library.books} scope={id} open={setPopup}/>}
-      {page === "tasks" && <><Heading text="Tasks" main action={<button className="primary" onClick={() => setPopup({type:"task"})}>+ New task</button>}/>
-        <Tasks rows={library.tasks} open={setPopup} toggle={toggle}/></>}
-      {page === "review" && <><Heading text="Daily Review" main/><ItemList items={reviewItems(library.items)}
-        open={setPopup} review={review} empty="No items are due for review."/></>}
+      {page === "tasks" && <TaskWorkspace rows={library.tasks} open={setPopup} toggle={toggle}/>}
+      {page === "review" && <DailyWorkspace library={library} open={setPopup} review={review} toggle={toggle}/>}
       {page === "settings" && <><Heading text="Settings" main/><div className="stack"><p className="muted">{library.user.email}</p>
         <section className="panel stack"><h2>Review schedule</h2>
           <p className="muted">Set three increasing day offsets from the date you save an item.</p>

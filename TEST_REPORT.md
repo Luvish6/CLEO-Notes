@@ -150,3 +150,9 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 - The Next.js production export and all 26 SQLite API tests passed. Edge passed desktop and mobile React and Classic regression workflows, including photo and PDF capture, private PDF download, book study, travel, and offline recovery.
 - Verified Inbox filing, favoriting, reading-state updates, grid and list layouts, filters and Escape dismissal, keyword and semantic search, semantic error recovery, note editing, book completion, scoped research history, and exact PDF page excerpts. Local research checks used the extractive provider.
 - Edge returned zero violations across 24 axe checks using the tested WCAG 2.0 and 2.1 A/AA rules. The checks covered Inbox, library grid, expanded filters, book interior, research results and the PDF reader at 1440 × 1000 and 390 × 844 in both themes. The tested views had no horizontal overflow. Captured and inspected desktop light and mobile dark screenshots using synthetic data.
+
+## Premium UI, Stage 3
+
+- Before Stage 3 edits, reran the Stage 2 browser scenarios and all 24 targeted axe checks on the Stage 2 export. All passed.
+- The Next.js export and 26 SQLite API tests passed. React and Classic desktop and mobile Edge regressions passed, including study source links, private PDFs, map markers, itinerary persistence and offline recovery.
+- Verified flashcard reveal with and without reduced motion, quiz round results, live reading progress, review completion and snooze, task filtering and completion, category filtering, and itinerary reordering. Twelve targeted axe checks returned zero violations of the tested WCAG 2.0 and 2.1 A/AA rules across desktop light and mobile dark. Captured synthetic study, daily review, tasks, travel, and itinerary screens.

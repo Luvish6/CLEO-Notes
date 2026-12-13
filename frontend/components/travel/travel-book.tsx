@@ -79,6 +79,11 @@ export function TravelBook({book,go,open}: {book: Book; go: (target: Destination
         <span className="travel-cover-label">Travel Book</span>
         <h1>{book.title}</h1><p className="travel-destination">{book.travel_destination}</p>
         {book.description && <p className="travel-cover-description">{book.description}</p>}
+        {data && <div className="travel-cover-index">
+          <span>{data.places.length} saved {data.places.length === 1 ? "place" : "places"}</span>
+          <span>{data.places.filter(place => place.visited).length} visited</span>
+          <span>{data.days.length} {data.days.length === 1 ? "day" : "days"} planned</span>
+        </div>}
       </div>
       <div className="travel-cover-actions actions">
         <button onClick={() => go({page:"book",id:book.id})}>Saved sources</button>
@@ -96,17 +101,21 @@ export function TravelBook({book,go,open}: {book: Book; go: (target: Destination
     {data && view === "Places" && <div className="travel-places-panel">
       <section className="stack">
         <Heading text="Saved places" action={<button className="primary" onClick={() => setEdit({})}>Add a place</button>}/>
-        <div className="travel-filter"><label>Category <select aria-label="Filter places by category" value={filter}
-          onChange={event => setFilter(event.target.value as Category | "")}>
-          <option value="">All categories</option>{Object.entries(categories).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label></div>
+        <div className="actions travel-filter" role="group" aria-label="Filter places by category">
+          <button aria-pressed={!filter} onClick={() => setFilter("")}>All categories</button>
+          {(Object.keys(categories) as Category[]).map(category =>
+            <button key={category} aria-pressed={filter === category} onClick={() => setFilter(category)}>{categories[category]}</button>)}
+        </div>
         {!places.length && <Empty>{filter ? "No saved places in this category." : "Add a place or review suggestions from your saved sources."}</Empty>}
         {places.map(place => <article className="panel travel-place" key={place.id}>
-          <div className="head"><div><small>{categories[place.category]} · {place.visited ? "Visited" : "Not visited"}
-            {place.rating && ` · ${place.rating}/5`}</small><h3>{place.name}</h3></div>
+          <div className="head"><div><small>{categories[place.category]}</small><h3>{place.name}</h3></div>
             <div className="actions"><button onClick={() => setEdit({place})} aria-label={`Edit ${place.name}`}>Edit</button>
               <button onClick={() => setRemove(place)} aria-label={`Remove ${place.name}`}>Remove</button></div></div>
-          {place.notes && <p>{place.notes}</p>}
+          <div className="actions travel-place-status">
+            <span className={`pill ${place.visited ? "visited" : ""}`}>{place.visited ? "Visited" : "Not visited"}</span>
+            {place.rating !== null && <span className="pill travel-rating"><span aria-hidden="true">★ </span><span>{place.rating}/5</span></span>}
+          </div>
+          {place.notes && <p className="travel-note">{place.notes}</p>}
           <p className="travel-map-reference">{place.coordinate_source ?
             <a href={place.map_reference} target="_blank" rel="noreferrer">{place.coordinate_source === "osm_node" ? "Verified OpenStreetMap node" : "User-confirmed map marker"}</a> :
             <small>No map reference yet</small>}</p>

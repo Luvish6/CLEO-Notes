@@ -65,3 +65,7 @@ Stage 1 refinement reduces the greeting and jacket scale, adds woven covers and 
 The React knowledge workspace adds shared list and grid cards for Inbox, All Saved Items, and book contents. The search bar separates live keyword matching from semantic retrieval, with compact filters and item actions. Book interiors show a miniature cover and completion. The reader separates source text from editing and opens the exact cited excerpt when a question or study card points to a PDF page. Original PDFs remain private downloads.
 
 Ask Your Book presents an in-page question history, independent searches within the selected scope, and source previews from the existing answer API. The interface identifies extractive and optional model-generated answers. Stage 3 awaits visual approval.
+
+## Premium UI, Stage 3
+
+The React study workspace adds a reduced-motion-aware flashcard flip, quiz feedback, round results, persisted study totals, and the account’s saved-source review intervals. Daily Review now pairs the actual review queue and library reading progress with open priority and deadline-driven tasks. Tasks have completion and priority filters. Travel Books add a trip index, category controls, journal notes, clearer visited and rating indicators, and day-by-day stop lists with the existing ordering controls. Visual approval is the next milestone.

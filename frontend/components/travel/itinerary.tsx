@@ -43,7 +43,8 @@ export function Itinerary({days,places,save,busy}: {
     {failure && <p className="form-error" role="alert">{failure}</p>}
     {!days.length && <Empty>Add a saved place to start planning your first day.</Empty>}
     {days.map(entry => <section key={entry.day} className="travel-day" aria-label={`Day ${entry.day} itinerary`}>
-      <h3>Day <span>{entry.day}</span></h3>
+      <div className="travel-day-label"><h3>Day <span>{entry.day}</span></h3>
+        <small>{entry.places.length} {entry.places.length === 1 ? "stop" : "stops"}</small></div>
       <ol>{entry.places.map((id,index) => {
         const place = places.find(place => place.id === id)
         if (!place) return null
@@ -54,7 +55,7 @@ export function Itinerary({days,places,save,busy}: {
           order[index] = swap
           void change(entry.day,order)
         }
-        return <li key={id}><div><strong>{place.name}</strong><small>{categories[place.category]}</small></div>
+        return <li key={id}><div><strong>{place.name}</strong><small>{categories[place.category]}{place.visited ? " · Visited" : ""}</small></div>
           <div className="actions">
             <button disabled={busy || index === 0} aria-label={`Move ${place.name} up`} onClick={() => reorder(-1)}>↑</button>
             <button disabled={busy || index === entry.places.length-1} aria-label={`Move ${place.name} down`} onClick={() => reorder(1)}>↓</button>

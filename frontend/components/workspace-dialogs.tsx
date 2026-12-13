@@ -263,7 +263,11 @@ export function WorkspaceDialog(controls: Controls) {
     }} after={<button type="button" onClick={close}>Cancel</button>}><p>{description}</p></Form>
   } else if (popup.type === "study" && book) {
     title = "Study practice"
-    content = <StudyPanel book={book.id} openSource={citation => open({type:"item",id:citation.id,citation})}/>
+    content = <StudyPanel book={book.id} reviewDays={library.review_days ?? [1,3,7]}
+      openSource={citation => {
+        const source = library.items.find(entry => entry.id === citation.id)
+        if (source) open({type:"item",id:citation.id,citation:{...citation,provenance:source.provenance}})
+      }}/>
   } else if (popup.type === "brief" && book) {
     title = book.title + " brief"
     content = <FetchPanel<Brief> path={`books/${book.id}/brief`}>{brief => <div className="stack">
@@ -280,5 +284,6 @@ export function WorkspaceDialog(controls: Controls) {
   } else {
     title = "Item unavailable";content = <Empty>This item could not be found in your library.</Empty>
   }
-  return <Dialog title={title} close={close} className={popup.type === "item" && item ? "reader-dialog" : undefined}>{content}</Dialog>
+  return <Dialog title={title} close={close} className={popup.type === "item" && item ? "reader-dialog" :
+    popup.type === "study" ? "study-dialog" : undefined}>{content}</Dialog>
 }
