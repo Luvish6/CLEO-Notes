@@ -77,3 +77,5 @@ The React auth screen adds editorial styling, password visibility, inline valida
 ## Stage 5A
 
 UI and feature development are frozen. New photos and thumbnails use bounded decoding and re-encoding. Rejected request origins no longer consume rate-limit budget. The default Trixie image now has a hardened Compose profile and a three-candidate comparison workflow prepared for explicit approval. The existing production scan gate remains in force.
+
+The approved one-time comparison completed at `036e113`. Alpine 3.25 was the only candidate to pass the audit, application regressions and container hardening checks. It is the recommended production base candidate. This comparison verified SQLite and left the hosted Supabase runtime and public-launch gates pending. [Comparison run](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743)

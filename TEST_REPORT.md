@@ -168,3 +168,13 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 - All 30 SQLite API and unit tests passed, including the original 27 and new regressions for photo normalization and private deduplication, thumbnail MIME/metadata validation, and rejected requests preserving the login quota. The Next.js production export passed. Edge passed React and Classic desktop/mobile regressions, private PDF download and citations, study, Travel Books, and offline capture and account switching.
 - Synthetic SQLite backup/restore preserved integrity, foreign keys, session access and the PDF SHA-256. npm audit and pip-audit reported no known dependency vulnerabilities for the checked inputs. Compose YAML, workflow YAML, workflow Bash, and Dockerfile shell syntax passed.
 - Recounted 43 historical HIGH rows and compared current vendor status and amd64 base manifests. Exact-image vulnerability/secret scans, hardening under Docker, and comparative startup/memory require the approval-gated three-candidate run. Hosted Supabase verification remains separate.
+
+### Exact-image comparison
+
+| Python 3.12 base | Build | Final bytes | HIGH | CRITICAL | Trivy secrets / archived-layer findings | Cold HTTPS | Memory after smoke | HTTPS library median / max | Browser | Hardening |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | --- | --- | --- |
+| Trixie | Pass | 210,955,104 | 47 | 0 | 0 / 0 | 3.31 s | 53.32 MiB | 2.8 / 3.2 ms | Pass | Pass |
+| Bookworm | Pass | 215,532,267 | 75 | 2 | 0 / 1 | 6.45 s | 52.8 MiB | 3.0 / 3.5 ms | Pass | Pass |
+| Alpine 3.25 | Pass | 112,718,048 | 0 | 0 | 0 / 0 | 6.13 s | 37.29 MiB | 4.6 / 7.7 ms | Pass | Pass |
+
+Each row is one run with nine authenticated HTTPS requests. All three passed UID 10001, zero effective and bounding capabilities, no-new-privileges, read-only root, writable mount checks, SQLite backup/restore, and React and Classic desktop/mobile workflows. Alpine passed the audit. Trixie and Bookworm failed at the audit gate. The layer checker reports only a count, so the Bookworm match remains unclassified. The three ZIP checksums matched GitHub. The ZIPs and extracted raw Trivy JSON, package inventories, and runtime measurements are retained in gitignored `data/image-advisories/stage5a-50288208743/`. [Trixie artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743/artifacts/17223870293) · [Bookworm artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743/artifacts/17223325532) · [Alpine artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743/artifacts/17222659462)
