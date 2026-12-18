@@ -8,23 +8,32 @@ export interface Capabilities {
   pdf?: boolean
   ocr?: boolean
   answer_mode?: "extractive" | "ollama" | "hosted"
+  email_auth?: boolean
 }
 
 type AuthMode = "login" | "register" | "demo"
 
-export function AuthScreen({loadIssue, enter}: {loadIssue: string; enter: (registered: boolean) => Promise<void>}) {
+export function AuthScreen({loadIssue, enter, emailAuth}: {loadIssue: string; enter: (registered: boolean) => Promise<void>; emailAuth?: boolean}) {
   const [signup,setSignup] = useState(false)
   const [visible,setVisible] = useState(false)
   const [busy,setBusy] = useState<AuthMode | null>(null)
   const [error,setError] = useState("")
+  const [notice,setNotice] = useState("")
   const [invalid,setInvalid] = useState<{name: string; reason: string} | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
   async function authenticate(mode: AuthMode, data?: FormData) {
     if (busy) return
-    setBusy(mode);setError("")
+    setBusy(mode);setError("");setNotice("")
     try {
-      await api(mode,"POST",data ? {email:fields(data,"email"),password:fields(data,"password"),name:fields(data,"name")} : undefined)
+      const result = await api<{verification_required?:boolean}>(mode,"POST",data ? {
+        email:fields(data,"email"),password:fields(data,"password"),name:fields(data,"name"),
+      } : undefined)
+      if (result?.verification_required) {
+        setSignup(false);setVisible(false)
+        setNotice("Check your email to confirm your account, then sign in.")
+        return
+      }
       await enter(mode === "register")
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Unable to open your library. Try again.")
@@ -51,7 +60,7 @@ export function AuthScreen({loadIssue, enter}: {loadIssue: string; enter: (regis
   }
 
   function switchMode() {
-    setSignup(!signup);setVisible(false);setInvalid(null);setError("")
+    setSignup(!signup);setVisible(false);setInvalid(null);setError("");setNotice("")
     requestAnimationFrame(() => heading.current?.focus())
   }
 
@@ -82,13 +91,15 @@ export function AuthScreen({loadIssue, enter}: {loadIssue: string; enter: (regis
         </div>
         {invalid && <p id="auth-validation" className="form-error" role="alert">{invalid.reason}</p>}
         {(error || loadIssue) && <p className="form-error" role="alert">{error || loadIssue}</p>}
+        {notice && <p role="status">{notice}</p>}
         <button className="primary" disabled={busy !== null}>
           {busy === "login" ? "Signing in…" : busy === "register" ? "Creating account…" : signup ? "Create account" : "Sign in"}
         </button>
       </form>
       <div className="account-options">
         <button disabled={busy !== null} onClick={switchMode}>{signup ? "Sign in" : "Create account"}</button>
-        <button disabled={busy !== null} onClick={() => void authenticate("demo")}>{busy === "demo" ? "Opening demo…" : "Explore demo library"}</button>
+        {emailAuth ? <a className="btn" href="/static/account-access.html">Reset password</a> :
+          <button disabled={busy !== null} onClick={() => void authenticate("demo")}>{busy === "demo" ? "Opening demo…" : "Explore demo library"}</button>}
       </div>
     </section>
   </main>

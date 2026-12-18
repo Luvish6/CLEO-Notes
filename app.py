@@ -24,6 +24,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, SecretStr
 
 ROOT = Path(__file__).parent
@@ -35,6 +36,16 @@ SUPABASE = None
 if BACKEND == "supabase":
     from supabase_runtime import SupabaseRuntime, utc_stamp
     SUPABASE = SupabaseRuntime()
+PUBLIC_ORIGIN = os.getenv("LINK_NOTES_PUBLIC_ORIGIN", "")
+if PUBLIC_ORIGIN:
+    public_host = urlsplit(PUBLIC_ORIGIN).hostname
+    if (not public_host or PUBLIC_ORIGIN != f"https://{public_host}" or not SUPABASE
+            or os.getenv("LINK_NOTES_ALLOWED_HOSTS") != public_host
+            or os.getenv("LINK_NOTES_SECURE_COOKIE") != "1"
+            or any(os.getenv(name) == "1" for name in ("LINK_NOTES_METADATA","LINK_NOTES_HOSTED_AI_APPROVED"))
+            or os.getenv("LINK_NOTES_AI_PROVIDER", "") not in {"", "extractive"}
+            or os.getenv("LINK_NOTES_OLLAMA_EMBED_MODEL")):
+        raise RuntimeError("Production requires a single HTTPS host, Supabase, secure cookies and local extracts.")
 COOKIE = "link_notes_session"
 CAPTURE_COOKIE = "cleo_capture_scope"
 DAY = 86400
@@ -81,6 +92,8 @@ def initialize():
         if SUPABASE:
             if not conn.execute("select to_regclass('cleo_runtime.sessions')").fetchone()[0]:
                 raise RuntimeError("Apply the Supabase runtime migration before enabling this backend.")
+            if PUBLIC_ORIGIN and not conn.execute("select to_regclass('cleo_runtime.request_limits')").fetchone()[0]:
+                raise RuntimeError("Apply the production runtime migration before enabling production.")
             return
         conn.execute("BEGIN IMMEDIATE")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
@@ -108,7 +121,7 @@ async def same_origin(request, call_next):
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
         if request.headers.get("sec-fetch-site") == "cross-site" or (
-            origin and origin != f"{request.url.scheme}://{request.headers.get('host')}"
+            origin and origin != (PUBLIC_ORIGIN or f"{request.url.scheme}://{request.headers.get('host')}")
         ):
             return Response(status_code=403)
         if request.headers.get("transfer-encoding"):
@@ -116,18 +129,25 @@ async def same_origin(request, call_next):
         length = request.headers.get("content-length", "0")
         if not length.isdecimal() or int(length) > 7_100_000:
             return Response(status_code=413)
-    expensive = path in {"/api/login", "/api/register", "/api/demo", "/api/ask", "/api/items", "/api/search"}
+    expensive = path in {"/api/login", "/api/register", "/api/demo", "/api/ask", "/api/items", "/api/search", "/api/auth/recover", "/api/auth/confirm", "/api/auth/reset"}
     item_request = path.startswith("/api/items/") and path.endswith(("/insights", "/import-source", "/ocr"))
     travel_write = path.startswith("/api/books/") and "/travel/" in path and request.method in {"POST", "PUT"}
     if (request.method == "POST" and (expensive or item_request)) or travel_write:
         client = request.client.host if request.client else "unknown"
-        limit = 8 if request.url.path in {"/api/login", "/api/register", "/api/demo"} else 40
+        limit = 8 if request.url.path in {"/api/login", "/api/register", "/api/demo", "/api/auth/recover", "/api/auth/confirm", "/api/auth/reset"} else 40
         bucket = path.rsplit("/", 1)[-1] if item_request else path
         if bucket in {"import-source", "ocr"}:
             limit = 6
         if travel_write:
             bucket, limit = "travel-write", 30
-        if not rate.allow((client, bucket), limit):
+        if PUBLIC_ORIGIN:
+            try:
+                allowed = await run_in_threadpool(SUPABASE.allow_request, digest(client + "|" + bucket), limit)
+            except HTTPException:
+                return Response('{"detail":"Service temporarily unavailable."}', status_code=503, media_type="application/json")
+        else:
+            allowed = rate.allow((client, bucket), limit)
+        if not allowed:
             return Response('{"detail":"Too many requests. Try again shortly."}', status_code=429, media_type="application/json", headers={"Retry-After":"60"})
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -168,17 +188,57 @@ def capture_worker():
                         headers={"Cache-Control":"no-cache"})
 
 
+@app.get("/healthz", include_in_schema=False)
+def health():
+    return {"status":"ok"}
+
+
 @app.get("/api/capabilities")
 def capabilities():
     provider = ai.provider()
     return {"pdf": documents.pdf_available(), "ocr": documents.ocr_engine() is not None,
-            "answer_mode": provider[0] if provider else "extractive"}
+            "answer_mode": provider[0] if provider else "extractive", **({"email_auth":True} if PUBLIC_ORIGIN else {})}
 
 
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(min_length=10, max_length=128)
     name: str = Field(default="", max_length=70)
+
+
+class RecoveryEmail(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class EmailToken(BaseModel):
+    token_hash: str = Field(min_length=20, max_length=256, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class ResetPassword(EmailToken):
+    password: str = Field(min_length=10, max_length=128)
+
+
+@app.post("/api/auth/recover", status_code=204)
+def recover_password(body: RecoveryEmail):
+    if not PUBLIC_ORIGIN:
+        raise HTTPException(404)
+    email = body.email.strip().lower()
+    if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        SUPABASE.recover(email)
+
+
+@app.post("/api/auth/confirm", status_code=204)
+def confirm_email(body: EmailToken):
+    if not PUBLIC_ORIGIN:
+        raise HTTPException(404)
+    SUPABASE.consume_email_token(body.token_hash, "email")
+
+
+@app.post("/api/auth/reset", status_code=204)
+def reset_password(body: ResetPassword):
+    if not PUBLIC_ORIGIN:
+        raise HTTPException(404)
+    SUPABASE.consume_email_token(body.token_hash, "recovery", body.password)
 
 
 class Book(BaseModel):
@@ -315,6 +375,9 @@ def register(body: Credentials, response: Response):
     email = body.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(422, "Enter a valid email address.")
+    if PUBLIC_ORIGIN:
+        SUPABASE.signup(email,body.password,body.name.strip())
+        return {"verification_required":True}
     if SUPABASE:
         owner = SUPABASE.create_user(email,body.password)
         try:
@@ -344,7 +407,14 @@ def login(body: Credentials, response: Response):
         tokens = SUPABASE.tokens("password",{"email":body.email.strip().lower(),"password":body.password})
         user = SUPABASE.verified_user(tokens["access_token"])
         owner = str(UUID(user["id"]))
+        if PUBLIC_ORIGIN and (not user.get("email_confirmed_at") or user.get("is_anonymous")):
+            raise HTTPException(401, "Confirm your email before signing in.")
         with db() as conn:
+            if PUBLIC_ORIGIN:
+                name = (user.get("user_metadata") or {}).get("name")
+                name = name.strip()[:70] if isinstance(name,str) else ""
+                conn.execute("insert into profiles(owner,name) values(?,?) on conflict(owner) do nothing",
+                             (owner,name or user["email"].split("@")[0]))
             row = conn.execute("select runtime_id from profiles where owner=?", (owner,)).fetchone()
             if not row:
                 raise HTTPException(401, "Sign in to continue.")
@@ -607,6 +677,12 @@ def capture(body: Capture, request: Request):
                 return {"id":receipt["item"],"duplicate":bool(receipt["duplicate"]),"replayed":True}
         if body.book is not None:
             owned(conn, "books", owner, body.book)
+        if PUBLIC_ORIGIN:
+            count, files = conn.execute(
+                "select count(*) as items,count(attachment_key) as files from items where owner=?", (owner,)
+            ).fetchone().values()
+            if count >= 1000 or (data is not None and files >= 20):
+                raise HTTPException(409, "Library quota reached. Remove a saved item or attachment before adding more.")
         review_at = now + review_days(conn,owner)[0] * DAY
         values = (owner,body.book,body.kind,title,url,platform,content,provenance,extractive(content),
                   ", ".join(ai.suggested_tags(content)))
@@ -1039,6 +1115,8 @@ def delete_task(identifier: int, request: Request):
 
 @app.post("/api/demo", status_code=201)
 def demo(response: Response):
+    if PUBLIC_ORIGIN:
+        raise HTTPException(404, "Demo is unavailable.")
     if SUPABASE:
         email = secrets.token_hex(12) + "@demo.invalid"
         password = secrets.token_urlsafe(24)

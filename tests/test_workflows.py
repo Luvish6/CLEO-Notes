@@ -102,6 +102,26 @@ class Workflows(unittest.TestCase):
                 self.assertEqual(set(result), {"pdf", "ocr", "answer_mode"})
                 self.assertEqual(result["answer_mode"], expected)
 
+    def test_production_signup_and_recovery_do_not_issue_app_sessions(self):
+        client = Client(self.application)
+        with patch.object(self.backend, "PUBLIC_ORIGIN", "https://cleo.example.test"), \
+             patch.object(self.backend, "SUPABASE") as hosted:
+            hosted.allow_request.return_value = True
+            credentials = {"email":"reader@example.test","password":"synthetic-test-password"}
+            self.assertEqual(client.call("/api/register", credentials, expected=201),
+                             {"verification_required":True})
+            hosted.signup.assert_called_once_with(credentials["email"], credentials["password"], "")
+            client.call("/api/auth/recover", {"email":credentials["email"]}, expected=204)
+            hosted.recover.assert_called_once_with(credentials["email"])
+            token = "synthetic-token-hash-abcdef"
+            client.call("/api/auth/reset", {"token_hash":token,"password":credentials["password"]},
+                        headers={"origin":"https://elsewhere.example.test"}, expected=403)
+            hosted.consume_email_token.assert_not_called()
+            client.call("/api/auth/reset", {"token_hash":token,"password":credentials["password"]}, expected=204)
+            hosted.consume_email_token.assert_called_once_with(token, "recovery", credentials["password"])
+            client.call("/api/demo", method="POST", expected=404)
+            self.assertFalse(client.cookies)
+
     def test_account_library_capture_and_isolation(self):
         a, b = Client(self.application), Client(self.application)
         a.call("/api/library", expected=401)

@@ -178,3 +178,7 @@ The assembled application files totaled 0.932 MiB, including a 0.743 MiB React e
 | Alpine 3.25 | Pass | 112,718,048 | 0 | 0 | 0 / 0 | 6.13 s | 37.29 MiB | 4.6 / 7.7 ms | Pass | Pass |
 
 Each row is one run with nine authenticated HTTPS requests. All three passed UID 10001, zero effective and bounding capabilities, no-new-privileges, read-only root, writable mount checks, SQLite backup/restore, and React and Classic desktop/mobile workflows. Alpine passed the audit. Trixie and Bookworm failed at the audit gate. The layer checker reports only a count, so the Bookworm match remains unclassified. The three ZIP checksums matched GitHub. The ZIPs and extracted raw Trivy JSON, package inventories, and runtime measurements are retained in gitignored `data/image-advisories/stage5a-50288208743/`. [Trixie artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743/artifacts/17223870293) · [Bookworm artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743/artifacts/17223325532) · [Alpine artifact](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743/artifacts/17222659462)
+
+## Production candidate
+
+Local checks cover production-mode signup and recovery routing, cross-origin rejection, and absence of an application session before confirmation. The final Alpine workflow exercises the hardened image with synthetic SQLite data. Hosted Supabase verification is tracked separately.

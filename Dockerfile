@@ -1,4 +1,4 @@
-ARG PYTHON_BASE=python:3.12-slim-trixie
+ARG PYTHON_BASE=python@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
 FROM node:22-bookworm-slim AS frontend-build
 WORKDIR /build
 ENV NEXT_TELEMETRY_DISABLED=1

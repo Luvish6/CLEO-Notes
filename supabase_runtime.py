@@ -149,6 +149,50 @@ class SupabaseRuntime:
             raise HTTPException(503, "Registration temporarily unavailable.")
         return str(UUID(json.loads(data)["id"]))
 
+    def allow_request(self, key, limit):
+        window = int(time.time()) // 60
+        with self.db() as conn:
+            conn.execute("delete from request_limits where minute < ?", (window - 1,))
+            return conn.execute("""
+                insert into request_limits(bucket,minute,hits) values(?,?,1)
+                on conflict(bucket,minute) do update set hits=request_limits.hits+1
+                where request_limits.hits < ?
+                returning hits
+            """, (key,window,limit)).fetchone() is not None
+
+    def signup(self, email, password, name):
+        status, data = self.request("/auth/v1/signup", "POST",
+                                    data={"email":email,"password":password,"data":{"name":name}})
+        if status in {200,201}:
+            if json.loads(data).get("access_token"):
+                raise HTTPException(503, "Email confirmation must be enabled.")
+            return
+        if status in {400,422}:
+            raise HTTPException(422, "Registration could not be completed.")
+        raise HTTPException(503, "Registration temporarily unavailable.")
+
+    def recover(self, email):
+        status, _ = self.request("/auth/v1/recover", "POST", data={"email":email})
+        if status not in {200,204,400,404,422,429}:
+            raise HTTPException(503, "Password recovery temporarily unavailable.")
+
+    def consume_email_token(self, token_hash, kind, password=None):
+        status, raw = self.request("/auth/v1/verify", "POST", data={"type":kind,"token_hash":token_hash})
+        if status != 200:
+            raise HTTPException(400 if status < 500 else 503, "This link could not be verified. Request a new link.")
+        token = json.loads(raw)["access_token"]
+        if password is not None:
+            owner = str(UUID(self.verified_user(token)["id"]))
+            status, _ = self.request("/auth/v1/user", "PUT", data={"password":password}, token=token)
+            if status != 200:
+                raise HTTPException(422 if status < 500 else 503, "Password update failed. Request a new link.")
+            with self.db() as conn:
+                conn.execute("delete from sessions where owner=?", (owner,))
+        status, _ = self.request("/auth/v1/logout?scope=" + ("global" if password is not None else "local"),
+                                 "POST", token=token)
+        if status not in {200,204,401}:
+            raise HTTPException(503, "The account change could not be confirmed.")
+
     def delete_user(self, owner):
         status, _ = self.request("/auth/v1/admin/users/" + owner, "DELETE", admin=True)
         if status not in {200, 204, 404}:

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Account access · CLEO Notes</title>
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/account-access.js"></script>
+<main class="content">
+  <h1 id="title">Reset your password</h1>
+  <form class="form" id="account-form">
+    <label id="email-field">Email<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+    <label id="password-field" hidden>New password<input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="128" disabled></label>
+    <div class="actions"><button class="primary" id="submit">Send reset link</button><a href="/">Back to sign-in</a></div>
+  </form>
+  <p id="message" role="status"></p>
+</main>
+</html>

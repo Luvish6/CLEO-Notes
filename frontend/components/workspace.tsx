@@ -147,7 +147,7 @@ export function Workspace() {
   if (loading) return <main className="boot account-loading" id="main" aria-busy="true">
     <p role="status">Opening your library…</p><Skeleton className="h-24"/><Skeleton className="h-12 w-4/5"/><Skeleton className="h-12 w-3/5"/>
   </main>
-  if (!library) return <AuthScreen loadIssue={loadIssue} enter={async registered => {
+  if (!library) return <AuthScreen loadIssue={loadIssue} emailAuth={capabilities?.email_auth} enter={async registered => {
     await changed();setLoadIssue("");go({page:"home"})
     if (registered) setPopup({type:"onboarding"})
   }}/>

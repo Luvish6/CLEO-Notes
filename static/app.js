@@ -220,7 +220,9 @@ function attachment(file){
 async function submit(f){
  const {form:kind,id}=f.dataset,v=Object.fromEntries(new FormData(f))
  if(['login','register'].includes(kind)){
-  await api(kind,'POST',v);view=kind==='register'?'books':'home';await refresh()
+  const result=await api(kind,'POST',v)
+  if(result?.verification_required){f.reset();say('Check your email to confirm your account, then sign in.');return}
+  view=kind==='register'?'books':'home';await refresh()
   if(kind==='register')editBook()
  }
  if(kind==='quick'||kind==='capture'){

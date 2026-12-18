@@ -82,3 +82,13 @@ For unpacked extension QA in Edge, run the browser runner with `CLEO_TEST_EXTENS
 ## Container
 
 The Dockerfile and Compose configuration provide a single-worker local container with a persistent database volume. Run `docker compose up --build` and open the same loopback address. The container setup is supplied for local staging and has not been deployed. See SECURITY.md, MIGRATION.md and COVERAGE.md for the production gaps.
+
+## Production candidate
+
+The Dockerfile pins the Alpine 3.25 base tested in Stage 5A. Run local development with `docker compose up --build` or the SQLite setup above. Use a dedicated Supabase project for hosted staging and a separate production project. Keep the `link_notes` and `cleo_runtime` schemas outside the exposed Data API schemas. Apply the existing PostgreSQL and runtime migrations in order, including `migrations/runtime/002_production_limits.sql`, before enabling production mode.
+
+Set `LINK_NOTES_BACKEND=supabase`, `LINK_NOTES_PUBLIC_ORIGIN=https://<service-host>`, `LINK_NOTES_ALLOWED_HOSTS=<service-host>`, and `LINK_NOTES_SECURE_COOKIE=1`. Provision the existing project URL, reference, public key, service key, session-pooler DSN, and PostgreSQL CA via protected server settings. Keep optional metadata and external AI features disabled. Route HTTPS through the host ingress with the original Host, an explicit body limit and a restrictive outbound policy permitting the Supabase API, database pooler and required DNS. Use `/healthz` for process readiness and check authenticated library access separately. Preserve the read-only root, non-root user and temporary mount in Compose.
+
+Enable Confirm email and configure a verified custom SMTP sender in Supabase. Set Site URL and the redirect allowlist to the exact staging or production origin. Configure the signup and recovery templates to link to `{{ .SiteURL }}/static/account-access.html#token_hash={{ .TokenHash }}&type=email` and the same path with `type=recovery`, respectively. Confirm both links with synthetic accounts. Fragment tokens are submitted only after the user acts on the page.
+
+Before exposure, verify hosted RLS, cross-account private object reads, PDF and offline capture, both email flows and a restore into an isolated project. Keep backups of the database and private Storage objects together, test restored checksums, and roll back to the last approved image digest. Coordinate schema compatibility and take a backup before migrations. The production demo endpoint is disabled. Existing demo accounts require an inventory and explicit retention decisions before deletion.

@@ -78,3 +78,9 @@ After approval, create and push the one-time `verify-stage5a-images` tag at the 
 ### Measured production base recommendation
 
 The approved run tested commit `036e113` once on three standard GitHub-hosted Ubuntu runners. Recommend the tested Alpine 3.25 base `python@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc` for the next production candidate. It alone passed the HIGH, CRITICAL and secret gates and also passed application and hardening checks. Trixie had 47 HIGH findings, including all 43 historical HIGH rows. Bookworm had 75 HIGH and two CRITICAL findings plus one unclassified archived-layer match. Trivy reported zero secrets for every image. Hosted Supabase runtime compatibility and the existing public-launch gates remain pending. [Run](https://github.com/Luvish6/CLEO-Notes/actions/runs/50288208743)
+
+## Production candidate controls
+
+Production mode requires an exact HTTPS origin and Host, secure cookies, Supabase and extractive retrieval. It delegates email verification to Supabase and requires a confirmed identity before creating an application session. Recovery exchanges the email token server-side and deletes the account’s application sessions after a password change. The production quota persists in PostgreSQL and scopes to connection peer and route. Shared proxy peers share an allowance. A trusted ingress must provide its own per-client controls. The capture limits are 1,000 items and 20 attachments per account with the existing file size ceiling. Production disables demo creation. Existing accounts and data were preserved.
+
+Hosted email delivery, private staging, network egress enforcement, and the production backup rehearsal are release gates. Historical demo retention needs a verified inventory before destructive cleanup.
