@@ -1,4 +1,3 @@
-begin;
 create schema link_notes;
 revoke all on schema link_notes from public, anon, authenticated;
 grant usage on schema link_notes to authenticated;
@@ -69,9 +68,8 @@ create policy own_tasks on link_notes.tasks for all to authenticated
     using (owner = (select auth.uid())) with check (owner = (select auth.uid()));
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('link-notes-private','link-notes-private',false,5242880,array['image/png','image/jpeg','image/webp']);
+values ('link-notes-private','link-notes-private',false,5242880,array['image/png','image/jpeg','image/webp','application/pdf']);
 
 create policy own_link_notes_objects on storage.objects for all to authenticated
     using (bucket_id = 'link-notes-private' and (storage.foldername(name))[1] = (select auth.uid())::text)
     with check (bucket_id = 'link-notes-private' and (storage.foldername(name))[1] = (select auth.uid())::text);
-commit;

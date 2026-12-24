@@ -1,4 +1,5 @@
 .env
+/.env.rehearsal
 .venv/
 .vendor/
 data/
@@ -9,3 +10,4 @@ frontend/out/
 frontend/node_modules/
 frontend/next-env.d.ts
 *.tsbuildinfo
+Link Notes App - Product Requirements Document.pdf

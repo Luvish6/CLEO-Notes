@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Save to CLEO Notes</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header><span class="mark" aria-hidden="true">C</span><h1>Save to CLEO Notes</h1></header>
+  <form id="capture">
+    <div class="actions"><button type="button" id="page">Use current page</button><button type="button" id="selection">Use selected text</button></div>
+    <label>Type<select name="kind" aria-label="Type"><option value="link">URL</option><option value="note">Note or snippet</option></select></label>
+    <label>Title<input name="title" maxlength="200"></label>
+    <label>Source URL<input type="url" name="url" maxlength="2048" placeholder="https://"></label>
+    <label>Notes<textarea name="content" maxlength="30000" rows="4"></textarea></label>
+    <label>Book<select name="book" aria-label="Book"><option value="">Smart Inbox</option></select></label>
+    <p id="status" role="status"></p>
+    <div class="actions footer">
+      <button type="button" id="connect">Connect to library</button>
+      <button type="submit" id="save" class="primary" disabled>Save capture</button>
+    </div>
+  </form>
+</body>
+</html>

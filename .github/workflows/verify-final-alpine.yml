@@ -1,0 +1,82 @@
+name: Verify final Alpine release candidate
+
+on:
+  push:
+    tags:
+      - verify-alpine-a1ae65d
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: ${{ github.repository == 'Luvish6/CLEO-Notes' && github.event.repository.private == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: cleo-notes:stage5a
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: a1ae65d2a3ededb253e3a588c931a874de9d790e
+          persist-credentials: false
+
+      - name: Resolve the base and build the candidate
+        id: build
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/cleo-report"
+          mkdir -p "$report"
+          test "$(git rev-parse HEAD)" = a1ae65d2a3ededb253e3a588c931a874de9d790e
+          git rev-parse HEAD > "$report/source.txt"
+          grep '^ARG PYTHON_BASE=' Dockerfile > "$report/base.txt"
+          docker build --platform linux/amd64 -t "$IMAGE" .
+          docker image inspect --format '{{.Id}} {{.Size}} bytes' "$IMAGE" > "$report/image.txt"
+
+      - name: Record installed packages and linked runtime versions
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint sh "$IMAGE" -ec '
+            cat /etc/os-release
+            if command -v dpkg-query >/dev/null; then dpkg-query -W; else apk info -vv; fi
+            python -m pip list --format=freeze
+            python -c "import sqlite3,ssl,psycopg; print(sqlite3.sqlite_version, ssl.OPENSSL_VERSION, psycopg.pq.__impl__)"
+            python -m pip check
+          ' > "$RUNNER_TEMP/cleo-report/packages.txt"
+
+      - name: Test the hardened application and record runtime measurements
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/cleo-browser" --no-audit --no-fund playwright@1.65.2
+          "$RUNNER_TEMP/cleo-browser/node_modules/.bin/playwright" install --with-deps chromium
+          export LINK_NOTES_PLAYWRIGHT="$RUNNER_TEMP/cleo-browser/node_modules/playwright"
+          python3 -u tools/verify_release_image.py "$IMAGE" | tee "$RUNNER_TEMP/cleo-report/checks.txt"
+
+      - name: Audit the exact candidate and retain raw results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          scan="$(mktemp -d)"
+          report="$RUNNER_TEMP/cleo-report"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz' \
+            --output "$scan/trivy.tar.gz"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $scan/trivy.tar.gz" | sha256sum --check --status
+          tar -xzf "$scan/trivy.tar.gz" -C "$scan" trivy
+          docker image save -o "$scan/image.tar" "$IMAGE"
+          "$scan/trivy" image --input "$scan/image.tar" --scanners vuln,secret --image-config-scanners secret \
+            --list-all-pkgs --format json --output "$report/trivy-raw.json" --quiet --timeout 8m
+          python3 -u tools/audit_release_image.py "$scan/image.tar" "$report/trivy-raw.json" --compare-original \
+            | tee "$report/audit.txt"
+
+      - name: Upload candidate evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: final-alpine
+          path: ${{ runner.temp }}/cleo-report/
+          if-no-files-found: warn
+          retention-days: 7

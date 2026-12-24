@@ -1,0 +1,143 @@
+.account-shell {
+  --bg: #f6f5ef;
+  --paper: #fffefa;
+  --line: #d6d9ce;
+  --text: #242e2b;
+  --muted: #525f58;
+  --green: #29463b;
+  --focus: #477345;
+  display: grid;
+  grid-template-columns: minmax(0,1.05fr) minmax(0,1fr);
+  gap: clamp(25px,6vw,85px);
+  align-items: center;
+  width: min(100%,1120px);
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: clamp(16px,4vw,55px);
+  background: var(--bg);
+  color: var(--text);
+  font: 500 .9rem/1.45 var(--cleo-ui);
+}
+.dark .account-shell {
+  --bg: #202321;
+  --paper: #2b302b;
+  --line: #51594d;
+  --text: #f2e9d7;
+  --muted: #c7c5b6;
+  --green: #365543;
+  --focus: #ddc48b;
+}
+body:has(.account-shell) { background: #f6f5ef; }
+.dark body:has(.account-shell) { background: #202321; }
+.account-shell :is(button,input):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.account-folio {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto minmax(80px,1fr) auto;
+  align-content: space-between;
+  gap: 24px;
+  min-height: 495px;
+  padding: clamp(24px,4vw,48px);
+  border: 1px solid #141f19;
+  border-radius: 4px 9px 9px 4px;
+  color: #f6ecd6;
+  background-color: #263e35;
+  background-image: repeating-linear-gradient(0deg,#ffffff08 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(90deg,#00000012 0 1px,transparent 1px 3px);
+  box-shadow: inset 9px 0 #172a22, inset 11px 0 #e1c79443, 4px 4px #e4d2ab, 7px 7px #203229, 9px 14px 22px #101a1933;
+}
+.account-folio::before {
+  position: absolute;
+  content: "";
+  inset: 14px 14px 14px 20px;
+  border: 1px solid #e1c79466;
+  pointer-events: none;
+}
+.account-folio .brand,.folio-title,.account-entry h1 { font-family: var(--cleo-display); letter-spacing: -.04em; }
+.account-folio .brand { padding: 0; }
+.folio-imprint {
+  justify-self: center;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: min(38%,112px);
+  aspect-ratio: .86;
+  color: #e1c794;
+  border: 1px solid currentColor;
+  outline: 1px solid #e1c79465;
+  outline-offset: 6px;
+  border-radius: 48% 48% 4px 4px;
+  text-shadow: 0 2px #14241d;
+  font: 550 3rem var(--cleo-display);
+}
+.folio-title { font-size: clamp(2.2rem,4vw,3.8rem); line-height: .96; }
+.folio-description { margin-top: 9px; max-width: 34ch; }
+.account-entry { display: grid; align-content: center; gap: 19px; min-width: 0; }
+.account-entry h1 { font-size: clamp(2rem,3.4vw,3.1rem); line-height: 1; overflow-wrap: anywhere; }
+.account-entry .muted { margin-top: 7px; }
+.account-form { gap: 12px; }
+.account-form input { min-width: 0; width: 100%; min-height: 42px; }
+.account-form [aria-invalid="true"] { border-color: #963726; }
+.dark .account-form [aria-invalid="true"] { border-color: #ffc1b4; }
+.auth-password { display: grid; gap: 5px; }
+.auth-password > div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+.auth-password button { min-height: 42px; padding-inline: 10px; }
+.account-options { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 13px; border-top: 1px solid var(--line); }
+.account-loading { font-family: var(--cleo-ui); }
+.account-loading p { font: 520 1.4rem var(--cleo-display); }
+
+.cleo-workspace dialog { scrollbar-width: thin; overflow-wrap: anywhere; }
+.cleo-workspace dialog > .head { align-items: start; gap: 12px; }
+.cleo-workspace dialog :is(input,select,textarea) { min-width: 0; max-width: 100%; }
+.cleo-workspace dialog:not(.reader-dialog) > .head { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.cleo-workspace .form-error,.account-shell .form-error { color: #8d3029; overflow-wrap: anywhere; }
+.dark .cleo-workspace .form-error,.dark .account-shell .form-error { color: #ffc1b4; }
+.cleo-workspace #toast:not(:empty) {
+  max-width: min(420px,calc(100vw - 28px));
+  bottom: 14px;
+  inset-inline-end: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  box-shadow: 0 5px 16px #0003;
+  overflow-wrap: anywhere;
+}
+.cleo-workspace #workspace-nav button { scroll-margin-block: 8px; }
+.guide-dialog { width: min(590px,calc(100% - 24px)); }
+.library-guide { display: grid; gap: 13px; }
+.library-guide ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.library-guide li { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.library-guide li > span { display: grid; place-items: center; background: var(--capture); border-radius: 5px; font-size: 1.03rem; }
+.library-guide h3 { font: 560 1.28rem/1 var(--cleo-display); }
+.library-guide li p { color: var(--muted); font-size: .82rem; line-height: 1.4; margin-top: 4px; }
+.first-source { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; align-items: center; margin-bottom: 16px; background: var(--capture); }
+
+.settings-workspace { display: grid; gap: 15px; }
+.settings-workspace h1 { font-size: clamp(2.2rem,4.1vw,3.55rem); }
+.settings-workspace > .head { margin: 0; }
+.settings-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.settings-panel { display: grid; align-content: start; gap: 10px; min-width: 0; padding: clamp(14px,2.5vw,22px); }
+.settings-status { margin: 0; }
+.settings-status div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; border-top: 1px solid var(--line); padding: 6px 0; }
+.settings-status dd { margin: 0; color: var(--muted); font-size: .8rem; }
+.settings-offsets { display: grid; gap: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.settings-offsets label { grid-template-rows: 1fr auto; }
+.settings-offsets input { width: 100%; min-width: 0; }
+.settings-email { overflow-wrap: anywhere; font-weight: 700; }
+.settings-account-footer { border-top: 1px solid var(--line); padding-top: 9px; }
+.settings-panel .danger { color: #8d3029; }
+.dark .settings-panel .danger { color: #ffc1b4; }
+@media (prefers-reduced-motion: no-preference) {
+  .account-folio { animation: folio-arrival .24s ease-out both; }
+  @keyframes folio-arrival {
+    from { opacity: .65; transform: translateX(-5px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+}
+@media (max-width:720px) {
+  .settings-grid { grid-template-columns: minmax(0,1fr); }
+  .account-shell { grid-template-columns: minmax(0,1fr); width: min(100%,530px); gap: 25px; align-content: start; }
+  .account-folio { min-height: 0; grid-template-rows: auto auto; padding: 27px; gap: 16px; }
+  .folio-imprint { display: none; }
+  .folio-title { font-size: clamp(1.9rem,7vw,2.45rem); }
+}
