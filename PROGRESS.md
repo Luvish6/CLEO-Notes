@@ -83,3 +83,5 @@ The approved one-time comparison completed at `036e113`. Alpine 3.25 was the onl
 ## Production candidate
 
 Pinned the measured Alpine base and added a single-runner final image gate. Added production email flows, host validation, persistent PostgreSQL request limits, capture quotas and a health endpoint. The hosted release still needs authorized infrastructure and end-to-end staging evidence.
+
+The production candidate needs a fresh Alpine gate after the PDF dependency fix. The existing Render service awaits private staging and hosted verification.
