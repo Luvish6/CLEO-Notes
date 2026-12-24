@@ -87,3 +87,5 @@ Pinned the measured Alpine base and added a single-runner final image gate. Adde
 The production candidate needs a fresh Alpine gate after the PDF dependency fix. The existing Render service awaits private staging and hosted verification.
 
 The patched Alpine candidate a1ae65d passed the image gate. Private staging, hosted Supabase verification and release approval remain pending.
+
+The rehearsal project now has the production request-limit migration and an owner-read Storage policy. The release awaits authenticated dashboard access, restricted staging, mail verification, and a hosted restore.
