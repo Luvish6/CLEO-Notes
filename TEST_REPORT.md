@@ -184,3 +184,5 @@ Each row is one run with nine authenticated HTTPS requests. All three passed UID
 Local checks cover production-mode signup and recovery routing, cross-origin rejection, and absence of an application session before confirmation. The final Alpine workflow exercises the hardened image with synthetic SQLite data. Hosted Supabase verification is tracked separately.
 
 [Final Alpine run](https://github.com/Luvish6/CLEO-Notes/actions/runs/51591331436) passed hardened execution, SQLite restore and desktop/mobile regressions. The checksum-verified archive reported one HIGH, zero CRITICAL and zero secret or layer findings. All 31 local tests passed with pypdf 7.2.0.
+
+[Alpine verification](https://github.com/Luvish6/CLEO-Notes/actions/runs/51597786341) checked out a1ae65d with pypdf 7.2.0. The verified archive reported zero HIGH, CRITICAL, secret and layer findings, six MEDIUM and one LOW. Hardened execution, SQLite restore, desktop/mobile React and Classic, PDF and offline checks passed. The image measured 115112441 bytes, 4.15 seconds to HTTPS readiness and 37.6 MiB after smoke.

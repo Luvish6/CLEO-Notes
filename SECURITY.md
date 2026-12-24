@@ -86,3 +86,5 @@ Production mode requires an exact HTTPS origin and Host, secure cookies, Supabas
 Hosted email delivery, private staging, network egress enforcement, and the production backup rehearsal are release gates. Historical demo retention needs a verified inventory before destructive cleanup.
 
 The final Alpine scan of bd0399a blocked release on CVE-2026-150312 in pypdf 6.21.4. The candidate now pins 7.2.0, the scanner's fixed version. A fresh exact-image scan is required. Restrict authenticated Storage access to owner reads in production. The server uses its protected key for uploads and cleanup.
+
+The patched candidate a1ae65d passed the exact-image audit in run 51597786341. The production Storage policy must restrict direct authenticated access to owner reads before staging.
