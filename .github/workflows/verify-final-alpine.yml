@@ -3,7 +3,7 @@ name: Verify final Alpine release candidate
 on:
   push:
     tags:
-      - verify-final-alpine
+      - verify-alpine-a1ae65d
 
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: a1ae65d2a3ededb253e3a588c931a874de9d790e
           persist-credentials: false
 
       - name: Resolve the base and build the candidate
@@ -29,6 +30,7 @@ jobs:
           set -euo pipefail
           report="$RUNNER_TEMP/cleo-report"
           mkdir -p "$report"
+          test "$(git rev-parse HEAD)" = a1ae65d2a3ededb253e3a588c931a874de9d790e
           git rev-parse HEAD > "$report/source.txt"
           grep '^ARG PYTHON_BASE=' Dockerfile > "$report/base.txt"
           docker build --platform linux/amd64 -t "$IMAGE" .
